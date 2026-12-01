@@ -344,6 +344,7 @@ export function ConsolidadoCompetencia({
                             <CamposExtraidosForm
                               campos={grupo.campos}
                               valorCadastrado={beneficiario?.valorCadastrado}
+                              valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                               decomposicaoValor={decomposicao}
                               divergenciaBoletoComprovante={boletoComprovanteDivergente}
                               readOnly={!editavel}

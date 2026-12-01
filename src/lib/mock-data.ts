@@ -171,6 +171,8 @@ export type Requerimento = {
   status: StatusKey;
   documentos: string[];
   checklist: string[];
+  /** Fase 2 — PROPOSTA EM AVALIAÇÃO (GERDAB): leitura simulada do contrato (dados demonstrativos). */
+  leiturasContrato?: import("./leitura-contrato-ia").LeituraContratoRequerimento[];
 };
 
 /**
@@ -223,6 +225,15 @@ export const requerimentos: Requerimento[] = [
       "identidade_titular.pdf",
       "ultimo_contracheque.pdf"
     ],
+    leiturasContrato: [
+      {
+        referencia: "Titular",
+        nomeArquivo: "contrato_sulamerica_odontologico_demo.pdf",
+        valorInformado: 1250,
+        valorIdentificado: 1203.67,
+        itensDesconsiderados: [{ situacao: "odontologico", descricao: "Assistência odontológica", valor: 46.33 }],
+      },
+    ],
     checklist: [
       "Documento da entidade contratada completo",
       "Identidade do titular legível",
@@ -230,8 +241,8 @@ export const requerimentos: Requerimento[] = [
       "Declarações obrigatórias aceitas"
     ],
   },
-  { id: "r1", numero: "REQ-2026-0047", tipo: "Inclusão de Dependente", servidor: "João da Silva", matricula: "12345", detalhe: "Enteado(a), 23 anos — exige IRPF e atenção ao limite de idade", abertoEm: "02/05/2026", status: "pendente", documentos: ["certidao_nascimento.pdf", "irpf_dependente.pdf", "declaracao_plano.pdf"], checklist: ["Parentesco comprovado", "IRPF anexado para enteado", "Valor individual informado", "Dependente consta no contrato/plano"] },
-  { id: "r2", numero: "REQ-2026-0046", tipo: "Mudança de Plano", servidor: "Maria Oliveira", matricula: "23456", detalhe: "Exclusão do plano anterior + inclusão do novo plano SulAmérica", abertoEm: "02/05/2026", status: "analise", documentos: ["requerimento_exclusao.pdf", "requerimento_inclusao.pdf", "contrato_novo_plano.pdf"], checklist: CHECKLIST_MUDANCA_PLANO },
+  { id: "r1", numero: "REQ-2026-0047", tipo: "Inclusão de Dependente", servidor: "João da Silva", matricula: "12345", detalhe: "Enteado(a), 23 anos — exige IRPF e atenção ao limite de idade", abertoEm: "02/05/2026", status: "pendente", documentos: ["certidao_nascimento.pdf", "irpf_dependente.pdf", "declaracao_plano.pdf"], leiturasContrato: [{ referencia: "Dependente (enteado)", nomeArquivo: "declaracao_plano_demo.pdf", valorInformado: 450, valorIdentificado: 450, itensDesconsiderados: [] }], checklist: ["Parentesco comprovado", "IRPF anexado para enteado", "Valor individual informado", "Dependente consta no contrato/plano"] },
+  { id: "r2", numero: "REQ-2026-0046", tipo: "Mudança de Plano", servidor: "Maria Oliveira", matricula: "23456", detalhe: "Exclusão do plano anterior + inclusão do novo plano SulAmérica", abertoEm: "02/05/2026", status: "analise", documentos: ["requerimento_exclusao.pdf", "requerimento_inclusao.pdf", "contrato_novo_plano.pdf"], leiturasContrato: [{ referencia: "Titular — novo plano", nomeArquivo: "contrato_novo_plano_taxa_administrativa_demo.pdf", valorInformado: 1800, valorIdentificado: 1784.1, itensDesconsiderados: [{ situacao: "taxa_administrativa", descricao: "Taxa administrativa", valor: 15.9 }] }], checklist: CHECKLIST_MUDANCA_PLANO },
   { id: "r3", numero: "REQ-2026-0045", tipo: "Exclusão", servidor: "Carlos Pereira", matricula: "34567", detalhe: "Exclusão do titular — encerra grupo familiar", abertoEm: "01/05/2026", status: "aprovado", documentos: ["requerimento_exclusao.pdf"], checklist: ["Opção de exclusão do titular marcada", "Data de exclusão informada", "Motivo registrado"] },
   { id: "r4", numero: "REQ-2026-0044", tipo: "Alteração de Valor", servidor: "Fernanda Lima", matricula: "45678", detalhe: "Reajuste anual de R$ 1.850,00 para R$ 2.120,00 — documentação pendente", abertoEm: "30/04/2026", status: "rejeitado", documentos: ["boleto.pdf"], checklist: ["Justificativa de alteração de valor", "Documento da operadora", "Validação GERDAB"] },
 ];
@@ -745,6 +756,10 @@ export interface BeneficiarioPagamento {
    *  no alerta de "competência incompleta". Independente de `servidorAtual.associacao`
    *  (Módulo de Cadastro), que cobre o titular inteiro; aqui é por beneficiário. */
   associacao?: string;
+  /** Fase 2 — PROPOSTA EM AVALIAÇÃO (GERDAB), DADO DEMONSTRATIVO: valor coberto estimado a partir da
+   *  leitura do contrato no cadastro. Usado só para o alerta informativo "Difere da estimativa do
+   *  contrato" no comprovante; nunca altera o cadastro nem a divergência cadastral (RN014). */
+  valorContratoEstimado?: number;
 }
 
 /**
@@ -755,8 +770,8 @@ export interface BeneficiarioPagamento {
  * para como editar estes registros e demonstrar os outros 2 padrões descritos pelo stakeholder.
  */
 export const beneficiariosPagamento: BeneficiarioPagamento[] = [
-  { id: 'ben-titular', nome: 'Carlos Eduardo Ramos', matricula: '50001', cpf: '111.222.333-44', parentesco: 'Titular', operadora: 'Assefaz', valorCadastrado: 420, situacao: 'ativo', modalidadePlano: 'individual_familiar' },
-  { id: 'ben-conjuge', nome: 'Marina Ramos', parentesco: 'Cônjuge', operadora: 'Assefaz', valorCadastrado: 310, situacao: 'ativo', modalidadePlano: 'individual_familiar' },
+  { id: 'ben-titular', nome: 'Carlos Eduardo Ramos', matricula: '50001', cpf: '111.222.333-44', parentesco: 'Titular', operadora: 'Assefaz', valorCadastrado: 420, situacao: 'ativo', modalidadePlano: 'individual_familiar', valorContratoEstimado: 420 },
+  { id: 'ben-conjuge', nome: 'Marina Ramos', parentesco: 'Cônjuge', operadora: 'Assefaz', valorCadastrado: 310, situacao: 'ativo', modalidadePlano: 'individual_familiar', valorContratoEstimado: 300 },
   { id: 'ben-filho', nome: 'Pedro Ramos', parentesco: 'Filho', operadora: 'Assefaz', valorCadastrado: 310, situacao: 'ativo', modalidadePlano: 'individual_familiar', associacao: 'Assetran' },
 ];
 

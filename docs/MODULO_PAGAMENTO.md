@@ -1400,7 +1400,7 @@ Origem: ata da reunião de apresentação do ambiente de homologação (24/11/20
 - **Leitura da IA em segundo plano:** o wizard de envio termina em "Comprovante enviado" (status `em_leitura_ia`, rótulo "Em Análise"). Sem processo em background: `resolverLeiturasConcluidas()` (`prosaude-storage.ts`, chamado em `getComprovantesUnificados`) passa a `aguardando_conferencia` após `leituraConcluiEm` (20 s, `DURACAO_LEITURA_IA_MS`, simulação) ou a `ilegivel`. Aviso no sino (recalculado ao abrir) e banner em Pagamentos, com link para `/servidor/pagamentos/conferir/$id` (rota nova, reaproveita `ConferenciaBeneficiarios`). Ao confirmar, vira `em_analise` (ou `retroativo_aguardando_aprovacao` no legado) e registra `conferencia_confirmada`. "Substituir comprovante" descarta o envio não conferido (`removerComprovanteAguardandoConferencia`) e reabre o envio. Enquanto não conferido, não aparece na fila da GERDAB e conta como "Requer análise" no Fechamento. O e-mail do aviso é **simulado**; o envio real e a régua "Conferência pendente" entram nas Fases 3/4 (HU02 precisa incluir esse tipo de pendência). `extrairGruposDoEnvio()` (`leitura-ia.ts`) concentra a extração antes feita na tela "lendo". O componente `LendoComprovante` deixou de ser usado pelo wizard.
 
 ### 15.11-A Correção (01/12/2026) — Fechamento usa o valor elegível
-- **Base:** HU001 do Módulo de Pagamento (OS0122, WO195010), item 2.2.7: o valor elegível (soma dos itens reembolsáveis) é o "valor que efetivamente entra no total do grupo familiar"; bruto e não reembolsável ficam visíveis só como informação ("Bruto {valor total} · Não reembolsável {valor}"). A RN014 da mesma HU compara o **valor elegível**, e não o bruto do documento, com o valor cadastrado; a RN036 exige que a decomposição (total, elegível, não reembolsável) fique visível. O Fechamento usava o bruto, em desacordo com a HU — corrigido.
+- **Base:** HU001 do Módulo de Pagamento (OS0122, WO195010), seção "Resumo Consolidado da Competência" (2.2.8): o valor elegível (soma dos itens reembolsáveis) é o "valor que efetivamente entra no total do grupo familiar"; bruto e não reembolsável ficam visíveis só como informação ("Bruto {valor total} · Não reembolsável {valor}"). A RN014 da mesma HU compara o **valor elegível**, e não o bruto do documento, com o valor cadastrado; a RN036 exige que a decomposição (total, elegível, não reembolsável) fique visível. O Fechamento usava o bruto, em desacordo com a HU — corrigido.
 - No Fechamento de Pagamento, o valor de cada integrante (e portanto o total do grupo familiar e o valor a ressarcir) passou a ser o **valor elegível**. Ex.: boleto de R$ 423,20 com IOF de R$ 3,20 entra como R$ 420,00 (conferido no navegador em Agosto/2026: grupo R$ 730,00, a ressarcir R$ 657,00).
 - `valorDoIntegrante()` (`fechamento-pagamento.ts`) usa `getItensFinanceiros`/`getDecomposicaoValor`; sem itens identificados, mantém o campo `valor` extraído. `IntegranteGrupoFechamento` ganhou `valorBruto` e `valorNaoReembolsavel`, só informativos, exibidos no detalhe "Composição do Grupo Familiar" (mesmo padrão do Resumo da Competência).
 
@@ -1430,6 +1430,42 @@ Dados de teste da Fase 1 removidos; os registros de exemplo voltaram ao estado o
 - **Analista:** comprovante de terceiro com Aprovar/Ressalva desabilitados; "Corrigir valores extraídos" e "Aprovar e atualizar valor cadastral" desabilitados; checklist novo de Mudança de Plano; planilha com linhas "Atenção" selecionáveis e filtro Ativo/Inativo; aba/seção "Aprovado pelo gerente" visível e exportável.
 - **Gerência:** "Aprovar por exceção" (em análise, recusado, correção solicitada) → badge "Aprovado pelo Gerente" e histórico com matrícula; Fechamento: registro só na aba "Aprovado pelo gerente"; aprovação comum → "Aprovado" em Adimplentes; "Aprovar e atualizar valor cadastral" e "Corrigir valores extraídos" com justificativa; Ressarcimento: exceção em "Não autorizada/Não habilitada" e autorização normal após registrar Valor Pago/Devido.
 - **Associação:** planilha com "Não elegível" bloqueada; sem "Não elegível" (só "Atenção") é enviada.
+
+---
+
+## 16. Fase 2 — Propostas em avaliação pela GERDAB (selo "Proposta em avaliação – GERDAB")
+
+Origem: Fase 2 do pedido de atualização do protótipo (reunião de 24/11/2026). Plano aprovado em 01/12/2026. **São propostas, não regras aprovadas:** aparecem sempre com o selo "Proposta em avaliação – GERDAB" (e "Simulação" ou "Dados demonstrativos" quando cabe) e podem ser retiradas. Nada aqui altera a RN014: a divergência cadastral continua exigindo justificativa de no mínimo 3 palavras.
+
+### 16.0 Liga/desliga
+- `src/lib/propostas-gerdab.ts` → `PROPOSTAS_EM_AVALIACAO = { leituraContratoIA, confiancaLeituraGerdab }`. Trocar para `false` desliga a proposta inteira e as telas voltam ao comportamento da Fase 1.
+- Selo: `src/components/SeloPropostaGerdab.tsx` (mesmo visual do selo "Dados demonstrativos" do Dashboard).
+- Pontos de uso de `leituraContratoIA`: `ContratoLeituraIA` (primeiro acesso, inclusão de dependente, mudança de plano — servidor e associação), `LeituraContratoResumo` (`admin.requerimentos.tsx`, `AnaliseRequerimentoAssociacaoModal`), badge em `CamposExtraidosForm`. Ponto de uso de `confiancaLeituraGerdab`: `ResumoConfiancaLeitura` (`admin.comprovantes.tsx`).
+
+### 16.1 Leitura do contrato do plano por IA no cadastro
+- `src/lib/leitura-contrato-ia.ts` — simulação determinística por nome de arquivo. Caso demonstrado: o servidor informa o valor total do contrato com itens não cobertos embutidos; a IA identifica um valor coberto menor. Total = valor digitado; itens desconsiderados = palavras-chave do catálogo `EXCECOES_NAO_REEMBOLSAVEIS` (odontológico, taxas, multa, juros, IOF, desconto per capita); valor identificado = total − itens. Sem palavra-chave, identificado = digitado e não há alerta.
+- `src/components/ContratoLeituraIA.tsx` substitui o `UploadBox` decorativo **só nos campos de contrato**: seleção de arquivo, valor informado × identificado, itens desconsiderados, alerta "Valor identificado difere do informado", texto "Estimativa a partir do contrato. O reembolso considera o boleto mensal." Nada é preenchido; nada é bloqueado.
+- Onde: `primeiro-acesso.tsx` (Valor Titular), `IncluirDependenteForm.tsx` (plano diferente — valor do dependente; servidor e associação), `servidor.requerimento.novo-plano.tsx` (novo plano do titular e dependentes em "Passar para outro plano"; reaproveitado pela associação).
+- **GERDAB:** `LeituraContratoResumo` mostra a mesma comparação no Visualizar e no Aprovar de `admin.requerimentos.tsx` (seeds REQ-2026-0051, -0047, -0046 com leituras demonstrativas) e na análise dos requerimentos da associação (`RequerimentoAssociacao.leiturasContrato`, gravado por `criarRequerimentoAssociacao`). Não interfere no checklist nem na aprovação. Requerimentos do Portal do Servidor não chegam à fila no protótipo (rascunho), por isso a comparação lá vale só para seeds e associação.
+
+### 16.2 Estimativa do contrato × boleto no comprovante
+- `BeneficiarioPagamento.valorContratoEstimado` (dado demonstrativo; Carlos R$ 420,00, Marina R$ 300,00). `contratoDivergeDoBoleto()` (`comprovante-status.ts`) compara com o **valor elegível**, como a RN014.
+- `CamposExtraidosForm` (prop `valorEstimadoContrato`): badge informativo "Difere da estimativa do contrato" no campo Valor + linha "Estimativa do contrato: R$ X · valor elegível: R$ Y. Só informativo." Não exige justificativa, não muda o cadastro, não afeta confirmação nem auto-confirmação. Convive com "Valor difere do cadastro" (os dois podem aparecer).
+- Onde: conferência do servidor (`ConferenciaBeneficiarios`, inclusive `/servidor/pagamentos/conferir/$id`), `ServidorComprovanteDetail`, `ConsolidadoCompetencia`, `admin.comprovantes.tsx`.
+
+### 16.3 Grau de confiança da leitura para a GERDAB
+- `ResumoConfiancaLeitura` no topo de cada beneficiário em `admin.comprovantes.tsx`: "Confiança da leitura: X%" (selo "Dados demonstrativos"), contagem por nível, "Conferir primeiro" (campos de confiança média, não identificados ou preenchidos à mão) e a legenda "O percentual é apoio à conferência e não decide nada. A decisão é sempre do Analista ou da Gerência."
+- Cálculo (proposta, ajustável em `PESOS_CONFIANCA_LEITURA`): alta 100, média 50, não identificado 0, preenchido à mão 0; percentual = média dos pesos dos campos do beneficiário (ex.: 5 alta + 2 média = 86%).
+- Indicadores por campo mantidos; rótulo corrigido para "Confiança média" (valor técnico `media` inalterado).
+
+### 16.4 Massa de demonstração
+- `massa-demonstracao-fase1.ts` v2: o comprovante do cenário IOF passou a `comprovante_novembro_marina_iof_misto_demo.pdf` (valor pago = boleto, R$ 313,20), eliminando o "Valor diverge do boleto anexado" que confundia a demonstração; migração só se o registro v1 estiver intacto. O mesmo cenário demonstra o badge "Difere da estimativa do contrato" (Marina: elegível R$ 310,00 × estimativa R$ 300,00) e o resumo de confiança (86%).
+
+### 16.5 Como testar
+- **Servidor/Associação:** inclusão de dependente com plano diferente, primeiro acesso ou mudança de plano → digitar o valor e anexar `contrato_odontologico.pdf` (total = digitado, odontológico R$ 46,33 desconsiderado, coberto menor, alerta, selos, sem bloqueio); `contrato.pdf` → identificado igual, sem alerta.
+- **GERDAB — Requerimentos:** REQ-2026-0051 (odontológico, difere), REQ-2026-0047 (igual), REQ-2026-0046 (taxa administrativa, difere), no Visualizar e no Aprovar.
+- **GERDAB — Comprovantes:** cenário IOF da Marina (Nov/2026): resumo 86% e badge "Difere da estimativa do contrato"; envio do Carlos com `divergente` no nome: "Valor difere do cadastro" (justificativa pela RN014) e, se o elegível diferir de R$ 420,00, também o badge da estimativa.
+- **Desligar:** `PROPOSTAS_EM_AVALIACAO` com `false` → telas como na Fase 1.
 
 ---
 

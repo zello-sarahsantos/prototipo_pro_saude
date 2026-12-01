@@ -26,7 +26,10 @@ import {
 import { PROSAUDE_STORAGE_KEYS, loadComprovantesPagamento } from "./prosaude-storage";
 import { extrairGruposDoEnvio } from "./leitura-ia";
 
-const VERSAO = "1";
+// v2 (Fase 2): o comprovante do cenário IOF passou a trazer o IOF também (valor pago = boleto, R$ 313,20),
+// para não mostrar "Valor diverge do boleto anexado" na demonstração.
+const VERSAO = "2";
+const NOME_COMPROVANTE_IOF_V1 = "comprovante_novembro_marina_demo.pdf";
 const iso = (d: string) => `${d}:00-03:00`;
 
 function comprovanteDemo(params: {
@@ -87,7 +90,7 @@ function comprovantesDemo(): Comprovante[] {
       competencia: "2026-11",
       arquivos: [
         { nome: "boleto_novembro_marina_iof_misto_demo.pdf", documentos: [{ tipo: "boleto" }] },
-        { nome: "comprovante_novembro_marina_demo.pdf", documentos: [{ tipo: "comprovante_pagamento" }] },
+        { nome: "comprovante_novembro_marina_iof_misto_demo.pdf", documentos: [{ tipo: "comprovante_pagamento" }] },
       ],
       status: "em_analise",
       dataEnvio: "2026-11-10T10:05",
@@ -112,10 +115,21 @@ function comprovantesDemo(): Comprovante[] {
 /** Semeia a massa da Fase 1 (idempotente). Chamado pelas telas que exibem esses cenários. */
 export function garantirMassaDemonstracaoFase1(): void {
   if (typeof window === "undefined") return;
-  if (localStorage.getItem(PROSAUDE_STORAGE_KEYS.massaDemoFase1) === VERSAO) return;
+  const atual = localStorage.getItem(PROSAUDE_STORAGE_KEYS.massaDemoFase1);
+  if (atual === VERSAO) return;
   localStorage.setItem(PROSAUDE_STORAGE_KEYS.massaDemoFase1, VERSAO);
   try {
-    const existentes = loadComprovantesPagamento();
+    let existentes = loadComprovantesPagamento();
+    // Migração v1 → v2: substitui o cenário IOF SOMENTE se ainda estiver intacto (não tocado na demonstração).
+    if (atual === "1") {
+      const v1 = existentes.find((c) => c.id === "demo-f1-comp-iof");
+      const intacto = v1 && v1.status === "em_analise" && v1.aprovacoes.length === 1 && v1.arquivos.some((a) => a.nome === NOME_COMPROVANTE_IOF_V1);
+      if (intacto) {
+        const novo = comprovantesDemo().find((c) => c.id === "demo-f1-comp-iof")!;
+        existentes = existentes.map((c) => (c.id === novo.id ? novo : c));
+        localStorage.setItem(PROSAUDE_STORAGE_KEYS.comprovantesPagamento, JSON.stringify(existentes));
+      }
+    }
     const ids = new Set(existentes.map((c) => c.id));
     const novos = comprovantesDemo().filter((c) => !ids.has(c.id));
     if (novos.length > 0) {

@@ -100,6 +100,10 @@
 - **Checklist de aprovação da Mudança de Plano** (GERDAB): itens efetivamente conferidos — ver `docs/MODULO_PAGAMENTO.md`, seção 15.2.
 - **Pagamentos no Portal:** envio com leitura da IA em segundo plano ("Em análise" → "Aguardando sua conferência" → conferência em `/servidor/pagamentos/conferir/$id` → GERDAB), banner de conferência pendente na página Pagamentos e aviso no sino. Detalhes em `docs/MODULO_PAGAMENTO.md`, seção 15.11.
 
+## 10. Fase 2 — proposta em avaliação: leitura do contrato por IA no cadastro
+
+- Nos campos de contrato do Primeiro Acesso, da Inclusão de Dependente (plano diferente) e da Mudança de Plano (novo plano e dependentes em "Passar para outro plano"), o anexo mostra a leitura simulada do contrato: valor informado × valor identificado como coberto, itens desconsiderados e alerta quando diferem. Não preenche nem bloqueia nada; sempre com o selo "Proposta em avaliação – GERDAB". Detalhes e liga/desliga em `docs/MODULO_PAGAMENTO.md`, seção 16.
+
 ---
 
 *Fim do documento.*

@@ -68,6 +68,7 @@ function NovoPlanoAssociacao() {
       beneficiarioId: beneficiarioIdSelecionado,
       resumo: `Mudança de Plano — ${beneficiarioNome}${novaOperadora ? ` → ${novaOperadora}` : ""}`,
       documentos,
+      leiturasContrato: payload.leiturasContrato,
     });
   }
 

@@ -22,6 +22,7 @@ import { PlanilhaStatusBadge } from "@/components/PlanilhaStatusBadge";
 import { DocPreview } from "@/components/DocPreview";
 import { CamposExtraidosForm } from "@/components/CamposExtraidosForm";
 import { DivergenciaAprovacaoModal } from "@/components/DivergenciaAprovacaoModal";
+import { ResumoConfiancaLeitura } from "@/components/ResumoConfiancaLeitura";
 import { useAdminRole } from "@/lib/use-admin-role";
 import {
   beneficiariosPagamento,
@@ -713,6 +714,8 @@ function Comprovantes() {
                       </div>
                     )}
 
+                    <ResumoConfiancaLeitura campos={campos} />
+
                     {emSubForm && subForm.tipo === "corrigir" ? (
                       <CamposExtraidosForm
                         titulo="Corrigir valores extraídos (Gerência)"
@@ -726,6 +729,7 @@ function Comprovantes() {
                         campos={campos}
                         readOnly
                         valorCadastrado={beneficiario?.valorCadastrado}
+                        valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                         nomeTitular={titularDoGrupo?.nome}
                         decomposicaoValor={decomposicao}
                         divergenciaBoletoComprovante={boletoComprovanteDivergente}

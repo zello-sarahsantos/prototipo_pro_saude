@@ -185,6 +185,7 @@ export function ConferenciaBeneficiarios({
               <CamposExtraidosForm
                 campos={grupo.campos}
                 valorCadastrado={beneficiario?.valorCadastrado}
+                valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                 nomeTitular={nomeTitular}
                 decomposicaoValor={decomposicao}
                 divergenciaBoletoComprovante={boletoComprovanteDivergente}

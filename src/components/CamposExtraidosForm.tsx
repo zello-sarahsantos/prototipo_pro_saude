@@ -1,6 +1,8 @@
 import { AlertTriangle, CheckCircle2, HelpCircle, Lock, PenLine } from "lucide-react";
 import { formatCurrency, situacaoNaoReembolsavelLabels, type CampoExtraido } from "@/lib/mock-data";
-import type { DecomposicaoValor } from "@/lib/comprovante-status";
+import { contratoDivergeDoBoleto, type DecomposicaoValor } from "@/lib/comprovante-status";
+import { propostaAtiva } from "@/lib/propostas-gerdab";
+import { SeloPropostaGerdab } from "@/components/SeloPropostaGerdab";
 
 const chaveLabels: Record<CampoExtraido["chave"], string> = {
   nome: "Nome",
@@ -29,6 +31,7 @@ export function CamposExtraidosForm({
   divergenciaBoletoComprovante,
   readOnly = false,
   camposBloqueados = [],
+  valorEstimadoContrato,
 }: {
   titulo?: string;
   campos: CampoExtraido[];
@@ -58,6 +61,9 @@ export function CamposExtraidosForm({
    *  pagador, valor e data do pagamento lidos do Comprovante de Pagamento não podem ser
    *  preenchidos à mão pelo Servidor; se faltarem, o comprovante deve ser substituído. */
   camposBloqueados?: CampoExtraido["chave"][];
+  /** Fase 2 (proposta em avaliação) — valor coberto estimado pela leitura do contrato no cadastro.
+   *  Gera o badge informativo "Difere da estimativa do contrato" (sem justificativa, sem bloqueio). */
+  valorEstimadoContrato?: number;
 }) {
   const editarCampo = (chave: CampoExtraido["chave"], valor: string) => {
     if (!onChange) return;
@@ -125,6 +131,11 @@ export function CamposExtraidosForm({
           decomposicaoValor !== undefined &&
           decomposicaoValor.valorElegivel !== valorCadastrado;
         const bloqueado = readOnly || camposBloqueados.includes(campo.chave);
+        const difereEstimativaContrato =
+          propostaAtiva("leituraContratoIA") &&
+          campo.chave === "valor" &&
+          !naoIdentificado &&
+          contratoDivergeDoBoleto(decomposicaoValor?.valorElegivel, valorEstimadoContrato);
         const pagadorDivergente =
           campo.chave === "pagador" &&
           nomeTitular !== undefined &&
@@ -161,6 +172,14 @@ export function CamposExtraidosForm({
                   <AlertTriangle className="h-3 w-3" /> Em nome de terceiro
                 </span>
               )}
+              {difereEstimativaContrato && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
+                  style={{ backgroundColor: "#fef3c7", color: "#b45309" }}
+                >
+                  <AlertTriangle className="h-3 w-3" /> Difere da estimativa do contrato
+                </span>
+              )}
               {campo.chave === "valor" && divergenciaBoletoComprovante && (
                 <span
                   className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
@@ -180,7 +199,7 @@ export function CamposExtraidosForm({
                 !naoIdentificado && (
                   <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
                     <ConfiancaIcon confianca={campo.confianca} />
-                    Confiança {campo.confianca}
+                    Confiança {campo.confianca === "media" ? "média" : campo.confianca}
                   </span>
                 )
               )}
@@ -202,6 +221,13 @@ export function CamposExtraidosForm({
               naoIdentificado ? "border-destructive/50" : "border-input"
             } ${bloqueado ? "opacity-70 cursor-default" : ""}`}
           />
+          {difereEstimativaContrato && valorEstimadoContrato !== undefined && (
+            <p className="text-[10px] text-muted-foreground pl-0.5 flex flex-wrap items-center gap-1.5">
+              Estimativa do contrato: {formatCurrency(valorEstimadoContrato)} · valor elegível:{" "}
+              {formatCurrency(decomposicaoValor?.valorElegivel ?? 0)}. Só informativo.
+              <SeloPropostaGerdab />
+            </p>
+          )}
           {!readOnly && camposBloqueados.includes(campo.chave) && (
             <p className="text-[10px] text-muted-foreground pl-0.5 flex items-center gap-1">
               <Lock className="h-3 w-3" /> Lido do comprovante de pagamento — não pode ser alterado à mão.

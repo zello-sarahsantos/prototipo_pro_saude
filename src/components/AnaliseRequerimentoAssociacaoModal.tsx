@@ -1,3 +1,4 @@
+import { LeituraContratoResumo } from "@/components/LeituraContratoResumo";
 import { useState } from "react";
 import { X, CheckCircle2, RotateCcw, Ban, FileText } from "lucide-react";
 import { RequerimentoAssociacaoStatusBadge } from "./RequerimentoAssociacaoStatusBadge";
@@ -98,6 +99,8 @@ export function AnaliseRequerimentoAssociacaoModal({
               Versão {versao.versao} de {requerimento.versoes.length}
             </span>
           </div>
+
+          <LeituraContratoResumo leituras={requerimento.leiturasContrato} />
 
           {requerimento.versoes.length > 1 && (
             <div className="space-y-2">

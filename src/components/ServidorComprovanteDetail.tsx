@@ -278,6 +278,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     <div className="flex gap-2 pt-1">
@@ -329,6 +330,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     <p className="text-xs text-muted-foreground italic">
@@ -344,6 +346,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     <p className="text-xs text-muted-foreground italic">
@@ -360,6 +363,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     <p className="text-xs text-muted-foreground italic">
@@ -376,6 +380,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     {devolucaoGerencia && (
@@ -402,6 +407,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     {decisaoAnalista && (
@@ -449,6 +455,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     {decisaoFinal && (
@@ -483,6 +490,7 @@ export function ServidorComprovanteDetail({
                       campos={camposAtuais}
                       readOnly
                       decomposicaoValor={decomposicao}
+                      valorEstimadoContrato={beneficiario?.valorContratoEstimado}
                       divergenciaBoletoComprovante={boletoComprovanteDivergente}
                     />
                     {decisaoFinal && (

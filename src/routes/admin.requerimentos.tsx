@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { requerimentos, analistaReferencia, gerenteReferencia, formatCompetencia, checklistPorTipo } from "@/lib/mock-data";
 import { StatusBadge } from "@/components/StatusBadge";
+import { LeituraContratoResumo } from "@/components/LeituraContratoResumo";
 import { getAdminRole } from "@/components/AdminLayout";
 import { FileText, X, Eye, ZoomIn, ClipboardList } from "lucide-react";
 import { toast } from "sonner";
@@ -288,6 +289,7 @@ function Fila() {
                     <p><strong>Tipo:</strong> {cur.tipo}</p>
                     <p><strong>Detalhe:</strong> {cur.detalhe}</p>
                   </div>
+                  <LeituraContratoResumo leituras={cur.leiturasContrato} />
                   <div>
                     <p className="text-sm font-medium mb-3">
                       Documentos ({cur.documentos.length})
@@ -319,6 +321,8 @@ function Fila() {
                       <strong>Atenção (Pensionistas):</strong> Se esta for a solicitação inicial de um Pensionista, um <strong>Processo SEI individual</strong> será criado e vinculado a ele automaticamente após esta aprovação, onde ocorrerão suas futuras movimentações.
                     </div>
                   )}
+
+                  <LeituraContratoResumo leituras={cur.leiturasContrato} />
 
                   {/* Prévia dos documentos no modal de aprovação */}
                   <details className="group">

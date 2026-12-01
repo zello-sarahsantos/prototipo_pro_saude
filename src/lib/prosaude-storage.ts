@@ -774,6 +774,9 @@ export interface RequerimentoAssociacao {
   criadoEm: string;
   /** Sempre em ordem cronológica — a última é a vigente. Nunca removida/reescrita. */
   versoes: VersaoRequerimentoAssociacao[];
+  /** Fase 2 — PROPOSTA EM AVALIAÇÃO (GERDAB): leitura simulada do contrato feita no formulário
+   *  (valor informado × identificado pela IA), levada à análise como apoio. Nunca bloqueia nada. */
+  leiturasContrato?: import("./leitura-contrato-ia").LeituraContratoRequerimento[];
 }
 
 export function loadRequerimentosAssociacao(): RequerimentoAssociacao[] {

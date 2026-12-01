@@ -3,6 +3,8 @@ import { AlertTriangle, Info } from "lucide-react";
 
 import { Stepper, StepNav, Field, inputCls } from "@/components/Stepper";
 import { Switch } from "@/components/ui/switch";
+import { ContratoLeituraIA } from "@/components/ContratoLeituraIA";
+import { paraRequerimento, type LeituraContratoRequerimento } from "@/lib/leitura-contrato-ia";
 import { UploadBox } from "@/routes/servidor.requerimento.novo-plano";
 import { maskCPF, maskCurrency } from "@/lib/utils";
 import {
@@ -49,6 +51,8 @@ export type IncluirDependenteValue = {
   valorDependente: string;
   planoDependente: IncluirDependentePlano;
   tipoLaudo: string;
+  /** Fase 2 (proposta em avaliação) — leitura simulada do contrato do dependente (plano diferente). */
+  leituraContrato?: LeituraContratoRequerimento;
 };
 
 export function IncluirDependenteForm({
@@ -69,6 +73,7 @@ export function IncluirDependenteForm({
   const [dataNascimento, setDataNascimento] = useState("");
   const [mesmoPlano, setMesmoPlano] = useState<"sim" | "nao">("sim");
   const [valorDependente, setValorDependente] = useState("");
+  const [leituraContrato, setLeituraContrato] = useState<LeituraContratoRequerimento | undefined>(undefined);
   const [planoDependente, setPlanoDependente] = useState<IncluirDependentePlano>({
     operadora: "",
     outraOperadora: "",
@@ -145,8 +150,9 @@ export function IncluirDependenteForm({
       valorDependente,
       planoDependente,
       tipoLaudo,
+      leituraContrato: mesmoPlano === "nao" ? leituraContrato : undefined,
     }),
-    [cpf, dataNascimento, mesmoPlano, nome, parentesco, planoDependente, tipoLaudo, valorDependente],
+    [cpf, dataNascimento, mesmoPlano, nome, parentesco, planoDependente, tipoLaudo, valorDependente, leituraContrato],
   );
 
   const handleNext = () => {
@@ -364,7 +370,11 @@ export function IncluirDependenteForm({
                 label="Documento da entidade contratada / contrato ou declaração de permanência do plano do dependente"
                 required
               >
-                <UploadBox />
+                <ContratoLeituraIA
+                  valorInformado={valorDependente}
+                  rotuloValor="Valor do dependente informado"
+                  onLeitura={(l) => setLeituraContrato(l ? paraRequerimento(`Dependente ${nome || "(sem nome)"}`, l) : undefined)}
+                />
               </Field>
             </>
           )}

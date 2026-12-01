@@ -113,7 +113,7 @@ export interface IntegranteGrupoFechamento {
   cpf?: string;
   parentesco: string;
   /** Valor considerado do integrante. Origem "individual": valor ELEGÍVEL do comprovante (soma
-   *  dos itens reembolsáveis — HU001 Pagamento item 2.2.7 e RN014), nunca o bruto do documento. */
+   *  dos itens reembolsáveis — HU001 Pagamento, seção "Resumo Consolidado da Competência", e RN014), nunca o bruto do documento. */
   valor: number;
   /** Só informativo (origem "individual", quando há item não reembolsável no documento): valor
    *  bruto do documento e a parte não reembolsável desconsiderada — mesma decomposição do Resumo
@@ -211,7 +211,7 @@ function operadoraTitularAssociacao(r: RegistroAssociacaoConsolidado): string | 
 }
 
 /**
- * HU001 Pagamento (OS0122) item 2.2.7 e RN014 — valor do integrante no Fechamento = valor ELEGÍVEL
+ * HU001 Pagamento (OS0122), seção "Resumo Consolidado da Competência", e RN014 — valor do integrante no Fechamento = valor ELEGÍVEL
  * (itens reembolsáveis), com bruto e não reembolsável só como informação. Sem itens financeiros
  * identificados (ex.: registro antigo), cai no campo `valor` extraído, como antes.
  */

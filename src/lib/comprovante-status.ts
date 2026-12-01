@@ -150,6 +150,16 @@ export function pagadorEhTerceiro(campos: CampoExtraido[], nomeTitular: string |
   return !!pagador && pagador !== nomeTitular;
 }
 
+/**
+ * Fase 2 — PROPOSTA EM AVALIAÇÃO (GERDAB): estimativa do contrato × valor ELEGÍVEL do boleto (mesma base
+ * da RN014). Só informa — não exige justificativa, não muda o cadastro e não substitui a divergência
+ * cadastral (as duas podem aparecer juntas).
+ */
+export function contratoDivergeDoBoleto(valorElegivel: number | undefined, valorContratoEstimado: number | undefined): boolean {
+  if (valorElegivel === undefined || valorContratoEstimado === undefined) return false;
+  return Math.round(valorElegivel * 100) !== Math.round(valorContratoEstimado * 100);
+}
+
 /** Verifica se a `operadora` extraída em `campos` diverge da operadora cadastrada — só considera
  *  divergência quando o campo foi de fato identificado (Recibo/Demonstrativo não extraem
  *  `operadora`, então nunca acionam esse alerta, ver taxonomia da Etapa 4). */

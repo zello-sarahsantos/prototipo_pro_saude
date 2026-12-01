@@ -47,6 +47,7 @@ function IncluirDependenteAssociacao() {
       beneficiarioId: servidorListItem!.matricula,
       resumo: `Inclusão de Dependente — ${value.nome} (${value.parentesco}) para ${servidorListItem!.nome}`,
       documentos,
+      leiturasContrato: value.leituraContrato ? [value.leituraContrato] : undefined,
     });
     setDone(true);
   }

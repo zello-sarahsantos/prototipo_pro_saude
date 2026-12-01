@@ -4,6 +4,8 @@ import { ShieldCheck, CheckCircle2, Search, Info, AlertTriangle, UserPlus, FileT
 import { Field, inputCls } from "@/components/Stepper";
 import { Switch } from "@/components/ui/switch";
 import { baseImportadaGerdab, formatCurrency } from "@/lib/mock-data";
+import { ContratoLeituraIA } from "@/components/ContratoLeituraIA";
+import { paraRequerimento, type LeituraContratoRequerimento } from "@/lib/leitura-contrato-ia";
 import { UploadBox } from "./servidor.requerimento.novo-plano";
 import { maskCPF, maskCurrency, maskRG, maskMatricula } from "@/lib/utils";
 import { saveTitularCadastro } from "@/lib/prosaude-storage";
@@ -262,6 +264,8 @@ export function FlowInclusao({
   const [showDepForm, setShowDepForm] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [valorTitular, setValorTitular] = useState("");
+  // Fase 2 (proposta em avaliação) — leitura simulada do contrato do titular, levada ao requerimento.
+  const [leituraContratoTitular, setLeituraContratoTitular] = useState<LeituraContratoRequerimento | null>(null);
   const [error, setError] = useState("");
 
   // Dados do Titular (Step 0)
@@ -514,6 +518,7 @@ export function FlowInclusao({
         beneficiarioNome: titular.nome,
         resumo: `Nova Inclusão — ${titular.nome}${deps.length > 0 ? ` + ${deps.length} dependente(s)` : ""}`,
         documentos: documentosEnviados,
+        leiturasContrato: leituraContratoTitular ? [leituraContratoTitular] : undefined,
       });
     }
     onDone();
@@ -1102,7 +1107,11 @@ export function FlowInclusao({
                 </Field>
               )}
               <Field label="Documento da entidade contratada / contrato do plano" required>
-                <UploadBox />
+                <ContratoLeituraIA
+                  valorInformado={valorTitular}
+                  rotuloValor="Valor Titular informado"
+                  onLeitura={(l) => setLeituraContratoTitular(l ? paraRequerimento("Titular", l) : null)}
+                />
                 <div className="mt-2 bg-muted/50 rounded-lg p-3 text-[10px] text-muted-foreground space-y-1">
                   <p className="font-semibold text-foreground mb-1 italic">O documento deve conter:</p>
                   <ul className="list-disc ml-4 grid grid-cols-1 gap-0.5">

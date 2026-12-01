@@ -12,6 +12,8 @@ import {
   statusLabels,
   type Dependente,
 } from "@/lib/mock-data";
+import { ContratoLeituraIA } from "@/components/ContratoLeituraIA";
+import { paraRequerimento, type LeituraContratoRequerimento } from "@/lib/leitura-contrato-ia";
 import { DOCUMENTOS_POR_TIPO_DEPENDENTE } from "@/lib/form-options";
 import { IncluirDependenteForm, type IncluirDependenteValue } from "@/components/IncluirDependenteForm";
 import { saveRequerimentoMudancaPlano } from "@/lib/prosaude-storage";
@@ -72,6 +74,8 @@ export type MudancaPlanoSubmitPayload = {
   dependentsData: Record<string, DependentData>;
   novosDependentes: IncluirDependenteValue[];
   updatedAt: string;
+  /** Fase 2 (proposta em avaliação) — leituras simuladas dos contratos anexados na etapa Documentos. */
+  leiturasContrato?: LeituraContratoRequerimento[];
 };
 
 export function NovoPlano({
@@ -134,6 +138,8 @@ export function NovoPlano({
   );
 
   const [newDependentBlocks, setNewDependentBlocks] = useState<NewDependentBlock[]>([]);
+  // Fase 2 (proposta) — leituras simuladas dos contratos, por referência (titular / dependente).
+  const [leiturasContrato, setLeiturasContrato] = useState<Record<string, LeituraContratoRequerimento | null>>({});
 
   const isPensionista = servidor.cargo.startsWith("Pensionista");
 
@@ -150,6 +156,10 @@ export function NovoPlano({
       dependentsData,
       novosDependentes: newDependentBlocks.filter((b) => b.saved && b.value).map((b) => b.value!),
       updatedAt: new Date().toISOString(),
+      leiturasContrato: [
+        ...Object.values(leiturasContrato).filter((l): l is LeituraContratoRequerimento => !!l),
+        ...newDependentBlocks.flatMap((b) => (b.saved && b.value?.leituraContrato ? [b.value.leituraContrato] : [])),
+      ],
     };
     if (onSubmit) {
       onSubmit(payload);
@@ -200,7 +210,13 @@ export function NovoPlano({
           setNewDependentBlocks={setNewDependentBlocks}
         />}
         {step === 3 && isPensionista && <StepPensionistaDependentes />}
-        {step === 4 && <StepDocs dependentsData={dependentsData} />}
+        {step === 4 && (
+          <StepDocs
+            dependentsData={dependentsData}
+            valorNovoPlano={newPlanData.valorIndividual}
+            onLeituraContrato={(ref, l) => setLeiturasContrato((prev) => ({ ...prev, [ref]: l }))}
+          />
+        )}
         {step === 5 && <StepRevisao
           dependentsData={dependentsData}
           newPlanData={newPlanData}
@@ -685,7 +701,16 @@ function StepPensionistaDependentes() {
   );
 }
 
-function StepDocs({ dependentsData }: { dependentsData: Record<string, DependentData> }) {
+function StepDocs({
+  dependentsData,
+  valorNovoPlano,
+  onLeituraContrato,
+}: {
+  dependentsData: Record<string, DependentData>;
+  /** Fase 2 (proposta) — valor informado do novo plano, comparado com a leitura do contrato. */
+  valorNovoPlano?: string;
+  onLeituraContrato?: (referencia: string, leitura: LeituraContratoRequerimento | null) => void;
+}) {
   const { dependentesAtivos: ativos } = useRequerimentoBeneficiario();
   const dependentsWithDifferentPlan = ativos.filter(d => dependentsData[d.id]?.action === "migrar_outro");
 
@@ -704,7 +729,11 @@ function StepDocs({ dependentsData }: { dependentsData: Record<string, Dependent
           Documentos do Titular
         </h3>
         <Field label="Documento da entidade contratada / contrato do plano *" required>
-          <UploadBox />
+          <ContratoLeituraIA
+            valorInformado={valorNovoPlano}
+            rotuloValor="Valor individual do novo plano informado"
+            onLeitura={(l) => onLeituraContrato?.("titular", l ? paraRequerimento("Titular — novo plano", l) : null)}
+          />
           <div className="mt-3 bg-muted/50 rounded-lg p-3 text-[11px] text-muted-foreground space-y-1">
             <p className="font-semibold text-xs text-foreground mb-1">O documento deve conter:</p>
             <ul className="list-disc ml-4 space-y-0.5">
@@ -727,7 +756,11 @@ function StepDocs({ dependentsData }: { dependentsData: Record<string, Dependent
             Documentos do Dependente: {dep.nome}
           </h3>
           <Field label="Documento da entidade contratada / contrato ou declaração de permanência do plano do dependente *" required>
-            <UploadBox />
+            <ContratoLeituraIA
+              valorInformado={dependentsData[dep.id]?.valorIndividual}
+              rotuloValor="Valor individual do dependente informado"
+              onLeitura={(l) => onLeituraContrato?.(`dep-${dep.id}`, l ? paraRequerimento(`Dependente ${dep.nome}`, l) : null)}
+            />
             <div className="mt-3 bg-muted/50 rounded-lg p-3 text-[11px] text-muted-foreground space-y-1">
               <p className="font-semibold text-xs text-foreground mb-1">O documento deve conter:</p>
               <ul className="list-disc ml-4 space-y-0.5">

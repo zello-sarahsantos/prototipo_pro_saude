@@ -89,6 +89,8 @@ export function criarRequerimentoAssociacao(args: {
   resumo: string;
   documentos: DocumentoRequerimentoAssociacao[];
   id?: string;
+  /** Fase 2 (proposta) — comparação da leitura do contrato pela IA, só como apoio à conferência. */
+  leiturasContrato?: RequerimentoAssociacao["leiturasContrato"];
 }): RequerimentoAssociacao {
   const todos = loadRequerimentosAssociacao();
   const novo: RequerimentoAssociacao = {
@@ -98,6 +100,7 @@ export function criarRequerimentoAssociacao(args: {
     beneficiarioNome: args.beneficiarioNome,
     beneficiarioId: args.beneficiarioId,
     criadoEm: new Date().toISOString(),
+    leiturasContrato: args.leiturasContrato && args.leiturasContrato.length > 0 ? args.leiturasContrato : undefined,
     versoes: [
       {
         versao: 1,
