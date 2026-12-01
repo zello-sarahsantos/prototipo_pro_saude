@@ -445,7 +445,7 @@ A cobertura passou de uma propriedade do **arquivo** (`ArquivoAnexado.beneficiar
 - **Fatura Técnica**: `nome`, `operadora`, `competencia`, `vencimento` (sem `valor` — os valores individualizados por beneficiário já são cobertos pela arquitetura existente de `gruposExtraidos`; Empresarial sempre exige Fatura Técnica **e** Comprovante juntos, então o valor vem do Comprovante).
 - `CampoExtraido['chave']` perdeu `banco` e `tipoAssistencia`; ganhou `vencimento`. `dataPagamento` e `pagador` ficaram **exclusivos** do Comprovante de Pagamento — é o único documento que realmente comprova quando e por quem o pagamento foi feito; Boleto/Recibo/Demonstrativo trazem `vencimento` (data impressa no documento) no lugar disso.
 
-**Regra do Pagador — confirmada, sem mudança de comportamento:** a única comparação de "quem pagou" continua sendo `pagador` (agora exclusivo de Comprovante de Pagamento) contra o titular do grupo familiar. O campo `nome` de um Boleto nunca é comparado com o titular — é só informativo. Como `nome` e `pagador` já eram chaves distintas antes da Etapa 4, nenhuma mudança de código foi necessária além de confirmar que a nova taxonomia não introduziu uma comparação nova por engano.
+**(Superada na Fase 1 — ver seção 15.4: comprovante em nome de terceiro passou a ser bloqueado.)** **Regra do Pagador — confirmada, sem mudança de comportamento:** a única comparação de "quem pagou" continua sendo `pagador` (agora exclusivo de Comprovante de Pagamento) contra o titular do grupo familiar. O campo `nome` de um Boleto nunca é comparado com o titular — é só informativo. Como `nome` e `pagador` já eram chaves distintas antes da Etapa 4, nenhuma mudança de código foi necessária além de confirmar que a nova taxonomia não introduziu uma comparação nova por engano.
 
 **Nova validação cruzada Boleto × Comprovante** (`getDivergenciaBoletoComprovante`, `comprovante-status.ts`): quando um beneficiário tem Boleto **e** Comprovante de Pagamento cobrindo-o (mesmo que em arquivos diferentes), compara o `valor` bruto de cada um **recomputado sob demanda** a partir dos arquivos persistidos — `gerarCamposExtraidos` é determinístico, então não é preciso guardar um campo novo; a consolidação (`mesclarCamposDeArquivos`) já descarta o valor do arquivo que "perde", então comparar os 2 lados exige reprocessar cada arquivo isoladamente por tipo. Se diferentes, badge "Valor diverge do boleto anexado" em `CamposExtraidosForm`, mesmo padrão visual do badge "Divergente" já existente. **Testado manualmente:** Boleto normal + Comprovante com nome "divergente" (valor +100) → badge aparece corretamente junto ao campo Valor, tanto na conferência do Servidor quanto na tela do Analista/Gerência.
 
@@ -680,6 +680,8 @@ Renderizado no rodapé do modal de detalhe (`cur.aprovacoes.length > 0`), lista 
 Mesma rota/arquivo que o Analista (`admin.comprovantes.tsx`), diferenciado por `role === "gerencia"` (`isGerencia`).
 
 ### 5.1 Diferenças em relação ao Analista
+> **Atualizado — Fase 1, reunião de 24/11/2026 (ver seção 15):** a regra "ações idênticas" abaixo foi **substituída**. A Gerência mantém **todas** as ações do Analista em todos os fluxos e tem, além delas, 3 ações exclusivas: **Aprovar por exceção**, **Aprovar e atualizar valor cadastral** e **Corrigir valores extraídos**. O texto a seguir fica como registro histórico.
+
 **(Atualizado — Etapa 1, ver seção 13, decisão 30)** Para o fluxo de comprovantes/retroativos, a Gerência **não tem mais nenhuma ação exclusiva** — vê e age sobre exatamente os mesmos status, com exatamente os mesmos botões, que o Analista (seção 4.1). A separação de papéis que existe hoje é só:
 - No menu lateral (`AdminLayout.tsx`), a Gerência vê um item adicional "Parâmetros" (`/admin/parametros`) que o Analista não vê — isso é herdado de antes do Módulo de Pagamento e não foi alterado, e não tem relação com comprovantes/retroativos.
 - Rodapé do menu mostra "Erandir / Gerência" vs "Rebeca / Luciana" / "Analista GERDAB — sem acesso a parâmetros" (texto estático, não reflete o `analistaReferencia`/`gerenteReferencia` usados na lógica de negócio — são apenas textos de exibição do menu, **não confundir com os nomes usados em `aprovacoes`**, que vêm de `autor = isGerencia ? gerenteReferencia : analistaReferencia` = "Francisco" ou "Sarah Santos").
@@ -801,7 +803,7 @@ Antes da Etapa 1 (ver plano de alinhamento de stakeholder, seção 13, decisão 
 31h. **(Novo — Etapa 7)** Indicador de prazo do relatório mensal (2º dia útil do mês seguinte à competência, pelo calendário único de `dias-uteis.ts`: segunda a sexta sem feriados nacionais e do DF) é **só informativo** para o Analista/Gerência — não altera a regra de retroativo (`competencia !== competenciaAtual`, regra 13) nem nenhum outro status. Preparação de modelo para um futuro módulo de Relatório Mensal, que ainda não existe.
 
 ### Permissões
-31. **(Atualizado — Etapa 1, ver seção 13, decisão 30)** Gerência e Analista têm ações idênticas sobre comprovantes/retroativos — não há mais ações exclusivas de nenhum dos dois nesse fluxo.
+31. ~~**(Atualizado — Etapa 1, ver seção 13, decisão 30)** Gerência e Analista têm ações idênticas sobre comprovantes/retroativos — não há mais ações exclusivas de nenhum dos dois nesse fluxo.~~ **Substituída na Fase 1 (reunião de 24/11/2026, seção 15):** a Gerência mantém todas as ações do Analista e tem 3 ações exclusivas — Aprovar por exceção, Aprovar e atualizar valor cadastral, Corrigir valores extraídos.
 32. `getAdminRole()` faz default para `"gerencia"` quando a chave não existe no `localStorage` — **atenção**: isso significa que, sem login explícito, o comportamento padrão do admin é "Gerência" (mais permissivo), não "Analista".
 
 ---
@@ -1333,6 +1335,88 @@ Etapas 1 (retroativo com aprovação única), 2 (seleção de beneficiários por
     do Ressarcimento Retroativo (novo módulo) — a antiga continua descrevendo corretamente os
     registros já existentes (legado), mas não é mais o fluxo de entrada para casos novos. Nenhuma
     outra HU deste documento muda de comportamento.
+
+---
+
+## 15. Fase 1 — Decisões da reunião de 24/11/2026 (homologação com a GERDAB)
+
+Origem: ata da reunião de apresentação do ambiente de homologação (24/11/2026) e pedido de atualização do protótipo (`prompt_claude_code_prototipo.md`, Fase 1). Plano aprovado pelo usuário em 01/12/2026, com os ajustes registrados em 15.0. **A ata prevalece sobre as regras anteriores listadas em 15.12.**
+
+### 15.0 Regra geral de perfis (substitui "ações idênticas")
+- A Gerência mantém **todas** as ações do Analista em todos os fluxos (comprovantes, Ressarcimento de meses anteriores, planilhas, requerimentos).
+- Ações **exclusivas da Gerência**, sempre com justificativa (mínimo 3 palavras) e registro de nome, matrícula, data/hora: **Aprovar por exceção**, **Aprovar e atualizar valor cadastral**, **Corrigir valores extraídos**. Para o Analista, as duas últimas aparecem desabilitadas com "Disponível apenas para a Gerência"; "Aprovar por exceção" não aparece.
+- Quando a Gerência usa "Aprovar" ou "Aprovar com ressalva" num caso sem bloqueio, o status é o comum ("Aprovado"/"Aprovado com ressalva") e o registro vai para o Fechamento normal. **Só "Aprovar por exceção" gera "Aprovado pelo gerente"**.
+- Valor Pago e Valor Devido do Ressarcimento de meses anteriores continuam com Analista **e** Gerência, como antes.
+- Matrícula do gerente de referência (dado demonstrativo): `gerenteMatriculaReferencia = "70010"` (`mock-data.ts`).
+
+### 15.1 Mudança de plano — situação e opções do dependente (`servidor.requerimento.novo-plano.tsx`, reaproveitado pela Associação)
+- "Situação Atual" passou a mostrar os dados do **próprio** dependente: plano, operadora, valor individual e se está no mesmo plano do titular ou em plano diferente (antes mostrava operadora/modalidade/vigência do titular).
+- Novo campo opcional `Dependente.operadora`: ausente = dependente no plano do titular. "Plano diferente" só quando há operadora própria distinta (a comparação anterior pelo texto do plano marcava "Bradesco (grupo familiar)" como diferente — corrigido).
+- Textos: "Passar para o novo plano do titular", "Passar para outro plano (diferente do titular)", "Excluir dependente do benefício", "Motivo da exclusão", "Data da exclusão". Valores técnicos (`manter`, `migrar_titular`, `migrar_outro`, `remover`) inalterados.
+- Os campos de "Passar para outro plano" (operadora, administradora, modalidade, Empresarial, valor, vigência) e de "Excluir" (motivo, data) já existiam.
+
+### 15.2 Checklist de aprovação da Mudança de Plano (`admin.requerimentos.tsx`)
+- `CHECKLIST_MUDANCA_PLANO` + `checklistPorTipo()` (`mock-data.ts`): Plano anterior informado; Novo contrato ou proposta anexado; Declaração anexada; Vigência informada; Dados dos dependentes conferidos.
+- Removidos "Processo SEI do auxílio reaberto" (consequência da aprovação) e "Vigência dentro da competência" (sem base). "Período de carência" não existia no código.
+
+### 15.3 Comprovante de pagamento incompleto
+- `CAMPOS_OBRIGATORIOS_COMPROVANTE = pagador, valor, dataPagamento` (`comprovante-status.ts`). Quando o envio do beneficiário tem Comprovante de Pagamento, esses campos ficam **somente leitura** para o Servidor (`CamposExtraidosForm`, prop `camposBloqueados`) na conferência, no reenvio (`ServidorComprovanteDetail`) e na edição do Resumo (`ConsolidadoCompetencia`). Envios só de Recibo/Demonstrativo continuam editáveis.
+- `getComprovanteIncompleto()` lê **só** os arquivos marcados como Comprovante de Pagamento (o valor do Boleto não supre o comprovante). Se faltar algum dos 3 dados: aviso "Comprovante incompleto: não foi possível identificar …", orientação "Envie o comprovante completo, de preferência em PDF. Não envie print parcial do extrato.", "Confirmar" bloqueado e ação "Substituir comprovante".
+- Mock: `incompleto` no nome do arquivo agora também esvazia `dataPagamento`.
+
+### 15.4 Titularidade do comprovante
+- `pagadorEhTerceiro()` (`comprovante-status.ts`): pagador do comprovante ≠ titular do grupo familiar. O badge mudou de "Divergente" para **"Em nome de terceiro"**.
+- Servidor: bloqueio "Comprovante em nome de terceiro não é aceito" + substituir; nota de que o boleto pode estar em nome de terceiros (empresa, cônjuge titular do plano) — a regra vale só para o comprovante de pagamento.
+- GERDAB (`admin.comprovantes.tsx`): banner; "Aprovar" e "Aprovar com ressalva" **desabilitados** para os dois perfis; continuam Recusar, Solicitar correção, Solicitar documento complementar e Solicitar requerimento; a Gerência tem também "Aprovar por exceção".
+- Premissa: "em nome do servidor" = titular do grupo familiar (pensionista: a própria titular).
+
+### 15.5 Alteração manual de valores só na Gerência
+- `DivergenciaAprovacaoModal`: "Aprovar e atualizar valor cadastral" exige justificativa própria da Gerência; registra `valor_cadastral_atualizado` com `aprovadoPor`, `matricula`, data/hora, `valorAnterior`, `valorNovo`, `comentario` (justificativa da Gerência) e a justificativa do servidor em `motivo`. Analista: botão desabilitado + "Disponível apenas para a Gerência".
+- `atualizarValorCadastradoBeneficiario()` passou a recusar (retorna `false`) fora do perfil Gerência.
+- Nova ação **"Corrigir valores extraídos"**: formulário editável com justificativa; grava `campos_corrigidos_gerdab` com `camposAlterados` (antes/depois por campo), nome, matrícula, data/hora. Não muda o status.
+
+### 15.6 Aprovação por exceção pela Gerência
+- **Comprovantes:** status novo `aprovado_pelo_gerente` ("Aprovado pelo Gerente", badge próprio azul). Disponível para a Gerência em `em_analise` (inclusive bloqueados por não elegível ou terceiro), retroativos legados pendentes, `correcao_solicitada`, `recusado` e `retroativo_recusado` (aba Histórico). Grava `aprovado_por_excecao` com `aprovadoPor`, `matricula`, data/hora, `comentario` e `statusAnterior`. `recomputeStatusGeral` resume como "Aprovado pelo gerente" quando há exceção e nada pendente.
+- **Ressarcimento de meses anteriores:** decisão nova `AprovacaoExcecaoGerencia` (`dominio: "excecao_gerencia"`, `prosaude-storage.ts`) via `aprovarPorExcecaoRetroativo()` (`ressarcimento-retroativo.ts`) — vale para as duas origens, em análise, não autorizada ou não habilitada, ignorando as pendências de apuração; registra justificativa, nome, matrícula, data/hora e estado anterior. Estado `aprovado_pelo_gerente` / status "Aprovado pelo gerente". Fica fora da consolidação normal (`estaAutorizada` = false).
+- Servidor vê "Aprovado pelo Gerente" no detalhe e recebe notificação de aprovação. Dashboard: conta como "Validados". Relatório de Suspensões: tratado como regularizado (não sugere suspensão).
+
+### 15.7 Relatórios de pagamentos aprovados pela Gerência
+- Fechamento (`fechamento-pagamento.ts`): classificação nova `aprovado_gerencia` com `excecaoGerencia` (gerente, matrícula, data, justificativa, situação anterior). Fica **fora** de Adimplentes/Inadimplentes, do "Valor a pagar" e do relatório oficial ao NURFI (`getRegistrosAptosParaNurfi`).
+- `admin.relatorios.pagamentos.tsx`: card e aba "Aprovado pelo gerente", com total e exportação própria (`ExportarRelatorio`, sem motor novo). Visível e exportável para Analista e Gerência.
+- `admin.relatorios.retroativos.tsx`: seção "Aprovado pelo gerente (relatório separado)" com `getRetroativosAprovadosPorExcecao()` e exportação própria.
+- Pendente: emissão oficial versionada desse relatório (entra quando a Fase 3/HU03 precisar).
+
+### 15.8 Planilha da associação — ativos e inativos (`admin.planilhas.$id.tsx`)
+- Coluna "Situação do titular (cadastro)" (Ativo / Inativo / Não identificado) via `getClassificacaoAtivoInativoPorCpf` e filtro Todos/Ativos/Inativos. Também foi alinhada a coluna "Observações" do modelo (célula vazia — o registro normalizado não guarda o texto livre).
+
+### 15.9 Exceções de boleto na análise da IA
+- Catálogo único `EXCECOES_NAO_REEMBOLSAVEIS` (`mock-data.ts`): rótulo, palavras-chave do mock e valor ilustrativo. Novas: IOF (`iof`), desconto per capita (`per_capita`), taxa de R$ 5,00 embutida no valor do titular (`taxa5`), taxa associativa embutida no boleto (`taxa_associativa`). `situacaoNaoReembolsavelLabels`, `valorMockItemNaoReembolsavel` e as palavras-chave de `ocr-mock.ts` derivam dele. Para ampliar (pauta completa da GERDAB), basta acrescentar uma entrada.
+
+### 15.10 Mensagens ao servidor
+- `ArquivosAnexadosUpload`: orientação neutra (sem caixa alta/vermelho) — o boleto mostra o valor cobrado; o comprovante mostra quem pagou e quando; comprovante em nome do titular, completo, de preferência em PDF; boleto pode estar em nome de terceiros. Card "Enviar comprovante" ajustado. Não havia no protótipo aviso de boleto em caixa alta/vermelho.
+
+### 15.11 Comportamentos validados na reunião
+- **Planilha da associação:** "Com atenção" segue para a GERDAB (Analista ou Gerência seleciona/decide); só "Não elegível" bloqueia o envio (`associacao.upload.tsx`, `linhaPodeSerConsiderada()` em `planilhas-associacao.ts`, usado também na confirmação da análise e no Fechamento).
+- **Leitura da IA em segundo plano:** o wizard de envio termina em "Comprovante enviado" (status `em_leitura_ia`, rótulo "Em Análise"). Sem processo em background: `resolverLeiturasConcluidas()` (`prosaude-storage.ts`, chamado em `getComprovantesUnificados`) passa a `aguardando_conferencia` após `leituraConcluiEm` (20 s, `DURACAO_LEITURA_IA_MS`, simulação) ou a `ilegivel`. Aviso no sino (recalculado ao abrir) e banner em Pagamentos, com link para `/servidor/pagamentos/conferir/$id` (rota nova, reaproveita `ConferenciaBeneficiarios`). Ao confirmar, vira `em_analise` (ou `retroativo_aguardando_aprovacao` no legado) e registra `conferencia_confirmada`. "Substituir comprovante" descarta o envio não conferido (`removerComprovanteAguardandoConferencia`) e reabre o envio. Enquanto não conferido, não aparece na fila da GERDAB e conta como "Requer análise" no Fechamento. O e-mail do aviso é **simulado**; o envio real e a régua "Conferência pendente" entram nas Fases 3/4 (HU02 precisa incluir esse tipo de pendência). `extrairGruposDoEnvio()` (`leitura-ia.ts`) concentra a extração antes feita na tela "lendo". O componente `LendoComprovante` deixou de ser usado pelo wizard.
+
+### 15.11-A Ajuste pós-aprovação (01/12/2026) — Fechamento usa o valor elegível
+- Pedido da usuária com base na RN036: no Fechamento de Pagamento, o valor de cada integrante (e portanto o total do grupo familiar e o valor a ressarcir) passou a ser o **valor elegível** (soma dos itens reembolsáveis), não o bruto do documento. Ex.: boleto de R$ 423,20 com IOF de R$ 3,20 entra como R$ 420,00.
+- `valorDoIntegrante()` (`fechamento-pagamento.ts`) usa `getItensFinanceiros`/`getDecomposicaoValor`; sem itens identificados, mantém o campo `valor` extraído. `IntegranteGrupoFechamento` ganhou `valorBruto` e `valorNaoReembolsavel`, só informativos, exibidos no detalhe "Composição do Grupo Familiar" (mesmo padrão do Resumo da Competência).
+
+### 15.12 Regras anteriores substituídas
+| Item | Regra anterior | Onde estava |
+|---|---|---|
+| 15.3 | Todo campo extraído pode ser editado à mão pelo servidor | RN012 (HU Módulo de Pagamento), §3.6 |
+| 15.4 | Pagador ≠ titular só gera alerta, nunca bloqueia | RN013, §3.21 |
+| 15.0/15.5/15.6 | Analista e Gerência com ações idênticas | §4–5, decisão 30, permissão 31 |
+| 15.11 | Envio da planilha só com 100% dos registros válidos | RN002/RF008 da HU01 Associações (OS0130) |
+| 15.11 | Conferência síncrona antes de persistir o envio | §3.1 |
+
+### 15.13 Como testar (resumo)
+- **Servidor:** Enviar comprovante com `boleto_x.pdf` + `comprovante_x.pdf` → "Em análise" → ~20 s → sino/banner → Conferir → Confirmar envio. Repetir com `comprovante_pagador_divergente.pdf` (terceiro) e `comprovante_incompleto.pdf` (incompleto): bloqueio, campos travados, "Substituir comprovante". Boleto com `iof_misto`, `per_capita_misto`, `taxa5_misto`, `taxa_associativa_misto`: banner dos itens desconsiderados.
+- **Analista:** comprovante de terceiro com Aprovar/Ressalva desabilitados; "Corrigir valores extraídos" e "Aprovar e atualizar valor cadastral" desabilitados; checklist novo de Mudança de Plano; planilha com linhas "Atenção" selecionáveis e filtro Ativo/Inativo; aba/seção "Aprovado pelo gerente" visível e exportável.
+- **Gerência:** "Aprovar por exceção" (em análise, recusado, correção solicitada) → badge "Aprovado pelo Gerente" e histórico com matrícula; Fechamento: registro só na aba "Aprovado pelo gerente"; aprovação comum → "Aprovado" em Adimplentes; "Aprovar e atualizar valor cadastral" e "Corrigir valores extraídos" com justificativa; Ressarcimento: exceção em "Não autorizada/Não habilitada" e autorização normal após registrar Valor Pago/Devido.
+- **Associação:** planilha com "Não elegível" bloqueada; sem "Não elegível" (só "Atenção") é enviada.
 
 ---
 

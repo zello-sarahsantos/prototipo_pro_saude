@@ -13,6 +13,8 @@ import {
   FileSignature,
   Clock,
   FileSpreadsheet,
+  ShieldCheck,
+  PenLine,
 } from "lucide-react";
 import { ComprovanteStatusBadge } from "@/components/ComprovanteStatusBadge";
 import { PlanilhaStatusBadge } from "@/components/PlanilhaStatusBadge";
@@ -26,7 +28,10 @@ import {
   formatCurrency,
   analistaReferencia,
   gerenteReferencia,
+  gerenteMatriculaReferencia,
+  statusComprovanteLabels,
   tipoRequerimentoLabels,
+  type CampoExtraido,
   type Comprovante,
   type StatusComprovante,
   type AcaoComprovante,
@@ -45,7 +50,9 @@ import {
   getElegibilidade,
   recomputeStatusGeral,
   getListaStatusBeneficiario,
+  pagadorEhTerceiro,
 } from "@/lib/comprovante-status";
+import { temPeloMenosNPalavras } from "@/lib/validation-pagamento";
 import { estaDentroDoPrazoRelatorio } from "@/lib/prazo-competencia";
 import { ROTULO_SITUACAO_COMPROVANTES, statusDaSituacaoComprovantes, type SituacaoComprovantes } from "@/lib/dashboard-gerdab";
 import {
@@ -54,6 +61,7 @@ import {
   statusAtualPlanilha,
   getAnaliseFinanceiraVigente,
   versaoVigente,
+  linhaPodeSerConsiderada,
   type PlanilhaAssociacao,
 } from "@/lib/planilhas-associacao";
 import { BTN_NEUTRO, BTN_PRIMARIO } from "@/lib/ui-botoes";
@@ -63,7 +71,7 @@ import { BTN_NEUTRO, BTN_PRIMARIO } from "@/lib/ui-botoes";
 function resumoConferencia(p: PlanilhaAssociacao): string {
   const analise = getAnaliseFinanceiraVigente(p);
   if (!analise) return "—";
-  const validos = versaoVigente(p).registros.filter((r) => r.status === "válido").length;
+  const validos = versaoVigente(p).registros.filter(linhaPodeSerConsiderada).length;
   return `${analise.indicesConsiderados.length} de ${validos} linhas consideradas`;
 }
 
@@ -97,6 +105,7 @@ const statusPorTab: Record<Tab, StatusComprovante[]> = {
     "retroativo_aprovado",
     "retroativo_recusado",
     "correcao_solicitada",
+    "aprovado_pelo_gerente",
   ],
   // "Planilhas - Associações" não filtra `StatusComprovante` — tem seu próprio vocabulário de
   // status (`StatusPlanilhaAssociacao`) e sua própria listagem, renderizada à parte (ver
@@ -118,7 +127,32 @@ const statusComAcaoDisponivel: StatusComprovante[] = [
   "retroativo_aguardando_gerencia",
 ];
 
-type SubFormTipo = "ressalva" | "correcao" | "recusar" | "complementar" | "requerimento";
+/** Fase 1 (reunião 24/11/2026) — status em que a Gerência pode "Aprovar por exceção": qualquer
+ *  pagamento ainda não aprovado, inclusive os bloqueados (não elegível, comprovante de terceiro),
+ *  os recusados e os com correção solicitada. */
+const statusComExcecaoDisponivel: StatusComprovante[] = [
+  ...statusComAcaoDisponivel,
+  "correcao_solicitada",
+  "recusado",
+  "retroativo_recusado",
+];
+
+type SubFormTipo = "ressalva" | "correcao" | "recusar" | "complementar" | "requerimento" | "excecao" | "corrigir";
+
+const titularDoGrupo = beneficiariosPagamento.find((b) => b.parentesco === "Titular");
+
+const chaveCampoLabel: Record<CampoExtraido["chave"], string> = {
+  nome: "Nome",
+  cpf: "CPF",
+  operadora: "Operadora",
+  competencia: "Competência",
+  vencimento: "Vencimento",
+  valor: "Valor",
+  dataPagamento: "Data do Pagamento",
+  pagador: "Pagador",
+};
+
+const APENAS_GERENCIA = "Disponível apenas para a Gerência";
 
 function nomeBeneficiario(id: string): string {
   return beneficiariosPagamento.find((b) => b.id === id)?.nome ?? id;
@@ -138,6 +172,8 @@ function Comprovantes() {
   const [comentario, setComentario] = useState("");
   const [motivo, setMotivo] = useState("Documento ilegível");
   const [requerimentoTipo, setRequerimentoTipo] = useState<TipoRequerimento>("mudanca_plano");
+  /** Campos em edição pela Gerência em "Corrigir valores extraídos". */
+  const [camposEdicao, setCamposEdicao] = useState<CampoExtraido[]>([]);
   const [divergencia, setDivergencia] = useState<{
     comprovanteId: string;
     beneficiarioId: string;
@@ -178,7 +214,11 @@ function Comprovantes() {
     setComentario("");
     setMotivo("Documento ilegível");
     setRequerimentoTipo("mudanca_plano");
+    setCamposEdicao([]);
   }
+
+  /** Autoria das ações exclusivas da Gerência — nome e matrícula (Fase 1). */
+  const autoriaGerencia = { aprovadoPor: gerenteReferencia, matricula: gerenteMatriculaReferencia, etapa: "gerencia" as const };
 
   function registrarAcao(
     comprovante: Comprovante,
@@ -254,22 +294,76 @@ function Comprovantes() {
 
   /** GERDAB decide que o valor encontrado está correto: corrige o cadastro do beneficiário e
    *  aprova o comprovante normalmente (não é mais "com ressalva" — o cadastro passou a bater). */
-  function aprovarEAtualizarCadastro() {
-    if (!divergencia) return;
+  function aprovarEAtualizarCadastro(justificativaGerencia: string) {
+    if (!divergencia || !isGerencia) return;
     const comprovante = todos.find((c) => c.id === divergencia.comprovanteId);
     if (!comprovante) return;
 
-    atualizarValorCadastradoBeneficiario(divergencia.beneficiarioId, divergencia.valorExtraido);
+    // Fase 1: exclusivo da Gerência, com justificativa própria, nome e matrícula registrados.
+    if (!atualizarValorCadastradoBeneficiario(divergencia.beneficiarioId, divergencia.valorExtraido)) return;
     registrarAcao(comprovante, divergencia.beneficiarioId, proximoStatusAprovacao(comprovante.status), {
-      etapa: etapaAtual,
+      ...autoriaGerencia,
       acao: "valor_cadastral_atualizado",
-      aprovadoPor: autor,
       data: new Date().toISOString(),
-      comentario: divergencia.justificativaServidor,
+      comentario: justificativaGerencia,
+      motivo: divergencia.justificativaServidor ? `Justificativa do servidor: ${divergencia.justificativaServidor}` : undefined,
       valorAnterior: divergencia.valorCadastrado,
       valorNovo: divergencia.valorExtraido,
     });
     setDivergencia(null);
+  }
+
+  /** Fase 1 — "Aprovar por exceção" (exclusivo da Gerência): aprova qualquer pagamento, inclusive
+   *  recusado ou bloqueado. Status próprio "Aprovado pelo gerente", fora do Fechamento normal. */
+  function aprovarPorExcecao(comprovante: Comprovante, beneficiarioId: string) {
+    if (!isGerencia) return;
+    registrarAcao(comprovante, beneficiarioId, "aprovado_pelo_gerente", {
+      ...autoriaGerencia,
+      acao: "aprovado_por_excecao",
+      data: new Date().toISOString(),
+      comentario,
+      statusAnterior: statusDoBeneficiario(comprovante, beneficiarioId),
+    });
+  }
+
+  /** Fase 1 — "Corrigir valores extraídos" (exclusivo da Gerência): grava os campos corrigidos,
+   *  com valores antes/depois, justificativa, nome e matrícula. Não muda o status. */
+  function corrigirValoresExtraidos(comprovante: Comprovante, beneficiarioId: string) {
+    if (!isGerencia) return;
+    const antes = getCamposDoBeneficiario(comprovante, beneficiarioId);
+    const camposAlterados = camposEdicao
+      .map((c) => ({ chave: c.chave, antes: antes.find((a) => a.chave === c.chave)?.valor ?? "", depois: c.valor }))
+      .filter((c) => c.antes !== c.depois);
+    if (camposAlterados.length === 0) return;
+    const patchCampos: Partial<Comprovante> = comprovante.gruposExtraidos
+      ? {
+          gruposExtraidos: comprovante.gruposExtraidos.map((g) =>
+            g.beneficiarioId === beneficiarioId ? { ...g, campos: camposEdicao } : g,
+          ),
+        }
+      : { camposExtraidos: camposEdicao };
+    updateComprovantePagamento(comprovante.id, {
+      ...patchCampos,
+      aprovacoes: [
+        ...comprovante.aprovacoes,
+        {
+          ...autoriaGerencia,
+          acao: "campos_corrigidos_gerdab",
+          data: new Date().toISOString(),
+          comentario,
+          camposAlterados,
+          beneficiarioId: comprovante.beneficiarioIds.length > 1 ? beneficiarioId : undefined,
+        },
+      ],
+    });
+    refresh();
+    setSubForm(null);
+    setComentario("");
+    setCamposEdicao([]);
+  }
+
+  function statusDoBeneficiario(comprovante: Comprovante, beneficiarioId: string): StatusComprovante {
+    return getListaStatusBeneficiario(comprovante).find((s) => s.beneficiarioId === beneficiarioId)?.status ?? comprovante.status;
   }
 
   /** Fecha o modal de divergência e reabre o fluxo padrão de "Solicitar correção"/"Recusar" —
@@ -288,7 +382,11 @@ function Comprovantes() {
 
   function confirmarSubForm(comprovante: Comprovante) {
     if (!subForm) return;
-    if (subForm.tipo === "ressalva") {
+    if (subForm.tipo === "excecao") {
+      aprovarPorExcecao(comprovante, subForm.beneficiarioId);
+    } else if (subForm.tipo === "corrigir") {
+      corrigirValoresExtraidos(comprovante, subForm.beneficiarioId);
+    } else if (subForm.tipo === "ressalva") {
       registrarAcao(comprovante, subForm.beneficiarioId, "aprovado_com_ressalva", {
         etapa: etapaAtual,
         acao: "aprovado_com_ressalva",
@@ -575,7 +673,11 @@ function Comprovantes() {
                 const devolucaoGerencia = [...historico].reverse().find((a) => a.acao === "devolvido_analista");
 
                 const acoesDisponiveis = statusComAcaoDisponivel.includes(statusBeneficiario);
+                const excecaoDisponivel = statusComExcecaoDisponivel.includes(statusBeneficiario);
                 const emSubForm = subForm?.beneficiarioId === beneficiarioId;
+                // Fase 1 — comprovante em nome de terceiro: Aprovar/Ressalva indisponíveis para os
+                // dois perfis; só recusa/correção/solicitações ou a exceção da Gerência.
+                const terceiro = pagadorEhTerceiro(campos, titularDoGrupo?.nome);
                 const { elegivel, decomposicao } = beneficiario
                   ? getElegibilidade(cur, beneficiario)
                   : { elegivel: true, decomposicao: { itens: [], valorTotal: 0, valorElegivel: 0, valorNaoReembolsavel: 0 } };
@@ -596,13 +698,37 @@ function Comprovantes() {
                       <ComprovanteStatusBadge status={cur.beneficiarioIds.length > 1 ? statusBeneficiario : cur.status} />
                     </div>
 
-                    <CamposExtraidosForm
-                      campos={campos}
-                      readOnly
-                      valorCadastrado={beneficiario?.valorCadastrado}
-                      decomposicaoValor={decomposicao}
-                      divergenciaBoletoComprovante={boletoComprovanteDivergente}
-                    />
+                    {terceiro && (
+                      <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-3 text-xs" role="alert">
+                        <p className="font-medium text-destructive flex items-center gap-1.5">
+                          <AlertTriangle className="h-3.5 w-3.5" /> Comprovante em nome de terceiro
+                        </p>
+                        <p className="text-muted-foreground mt-1">
+                          O comprovante de pagamento deve estar em nome do titular ({titularDoGrupo?.nome}). Aprovar e
+                          Aprovar com ressalva ficam indisponíveis; cabe recusa, correção, solicitação ou aprovação por
+                          exceção da Gerência.
+                        </p>
+                      </div>
+                    )}
+
+                    {emSubForm && subForm.tipo === "corrigir" ? (
+                      <CamposExtraidosForm
+                        titulo="Corrigir valores extraídos (Gerência)"
+                        campos={camposEdicao}
+                        onChange={setCamposEdicao}
+                        valorCadastrado={beneficiario?.valorCadastrado}
+                        nomeTitular={titularDoGrupo?.nome}
+                      />
+                    ) : (
+                      <CamposExtraidosForm
+                        campos={campos}
+                        readOnly
+                        valorCadastrado={beneficiario?.valorCadastrado}
+                        nomeTitular={titularDoGrupo?.nome}
+                        decomposicaoValor={decomposicao}
+                        divergenciaBoletoComprovante={boletoComprovanteDivergente}
+                      />
+                    )}
 
                     {justificativaDivergenciaServidor && (
                       <div className="bg-warning/10 border border-warning/30 rounded-lg p-3 text-xs space-y-1">
@@ -659,7 +785,9 @@ function Comprovantes() {
                         {elegivel && (
                           <button
                             onClick={() => aprovar(cur, beneficiarioId)}
-                            className="text-sm bg-success text-success-foreground rounded-md px-3 py-2 hover:opacity-90 flex items-center gap-1.5"
+                            disabled={terceiro}
+                            title={terceiro ? "Comprovante em nome de terceiro: apenas recusa ou aprovação por exceção da Gerência" : undefined}
+                            className="text-sm bg-success text-success-foreground rounded-md px-3 py-2 hover:opacity-90 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" /> Aprovar
                           </button>
@@ -667,11 +795,25 @@ function Comprovantes() {
                         {elegivel && (
                           <button
                             onClick={() => setSubForm({ beneficiarioId, tipo: "ressalva" })}
-                            className="text-sm border border-warning/40 text-warning rounded-md px-3 py-2 hover:bg-warning/5 flex items-center gap-1.5"
+                            disabled={terceiro}
+                            title={terceiro ? "Comprovante em nome de terceiro: apenas recusa ou aprovação por exceção da Gerência" : undefined}
+                            className="text-sm border border-warning/40 text-warning rounded-md px-3 py-2 hover:bg-warning/5 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <AlertTriangle className="h-3.5 w-3.5" /> Aprovar com ressalva
                           </button>
                         )}
+                        <button
+                          onClick={() => {
+                            setCamposEdicao(campos);
+                            setSubForm({ beneficiarioId, tipo: "corrigir" });
+                          }}
+                          disabled={!isGerencia}
+                          title={!isGerencia ? APENAS_GERENCIA : undefined}
+                          className="text-sm border border-border rounded-md px-3 py-2 hover:bg-muted flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <PenLine className="h-3.5 w-3.5" /> Corrigir valores extraídos
+                          {!isGerencia && <span className="text-[10px] text-muted-foreground">({APENAS_GERENCIA})</span>}
+                        </button>
                         {!cur.solicitacaoComplementar && (
                           <button
                             onClick={() => setSubForm({ beneficiarioId, tipo: "complementar" })}
@@ -700,6 +842,21 @@ function Comprovantes() {
                         >
                           <Ban className="h-3.5 w-3.5" /> Recusar
                         </button>
+                      </div>
+                    )}
+
+                    {/* Fase 1 — aprovação por exceção (Gerência): também em recusados e com correção solicitada. */}
+                    {excecaoDisponivel && isGerencia && !emSubForm && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          onClick={() => setSubForm({ beneficiarioId, tipo: "excecao" })}
+                          className="text-sm border border-sky-700/40 text-sky-800 dark:text-sky-300 rounded-md px-3 py-2 hover:bg-sky-500/10 flex items-center gap-1.5"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" /> Aprovar por exceção
+                        </button>
+                        <span className="text-[11px] text-muted-foreground">
+                          Gera o status "Aprovado pelo gerente" e sai no relatório separado.
+                        </span>
                       </div>
                     )}
 
@@ -732,7 +889,11 @@ function Comprovantes() {
                           onChange={(e) => setComentario(e.target.value)}
                           rows={3}
                           placeholder={
-                            subForm.tipo === "ressalva"
+                            subForm.tipo === "excecao"
+                              ? "Justificativa obrigatória da aprovação por exceção (mínimo 3 palavras)..."
+                              : subForm.tipo === "corrigir"
+                                ? "Justificativa obrigatória da correção dos valores (mínimo 3 palavras)..."
+                                : subForm.tipo === "ressalva"
                               ? "Justificativa obrigatória para aprovar com ressalva..."
                               : subForm.tipo === "correcao"
                                 ? "Descreva o que precisa ser corrigido..."
@@ -749,6 +910,7 @@ function Comprovantes() {
                             onClick={() => {
                               setSubForm(null);
                               setComentario("");
+                              setCamposEdicao([]);
                             }}
                             className="text-sm border border-border rounded-md px-3 py-2 hover:bg-muted"
                           >
@@ -756,7 +918,11 @@ function Comprovantes() {
                           </button>
                           <button
                             onClick={() => confirmarSubForm(cur)}
-                            disabled={!comentario.trim()}
+                            disabled={
+                              subForm.tipo === "excecao" || subForm.tipo === "corrigir"
+                                ? !temPeloMenosNPalavras(comentario)
+                                : !comentario.trim()
+                            }
                             className="text-sm bg-primary text-primary-foreground rounded-md px-3 py-2 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary-light"
                           >
                             Confirmar
@@ -765,7 +931,13 @@ function Comprovantes() {
                       </div>
                     )}
 
-                    {!acoesDisponiveis && (
+                    {emSubForm && (subForm.tipo === "excecao" || subForm.tipo === "corrigir") && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Será registrado: {gerenteReferencia} (matrícula {gerenteMatriculaReferencia}), data e hora e a justificativa.
+                      </p>
+                    )}
+
+                    {!acoesDisponiveis && !(excecaoDisponivel && isGerencia) && (
                       <p className="text-xs text-muted-foreground italic flex items-center gap-1.5">
                         <ArrowUpCircle className="h-3.5 w-3.5" /> Sem ações disponíveis neste status.
                       </p>
@@ -791,6 +963,10 @@ function Comprovantes() {
                         {a.acao === "documento_complementar_solicitado" && "solicitou documento complementar"}
                         {a.acao === "requerimento_solicitado" && "solicitou requerimento"}
                         {a.acao === "valor_cadastral_atualizado" && "atualizou o valor cadastral"}
+                        {a.acao === "aprovado_por_excecao" && "aprovou por exceção"}
+                        {a.acao === "campos_corrigidos_gerdab" && "corrigiu valores extraídos"}
+                        {a.acao === "conferencia_confirmada" && "conferiu e confirmou o envio"}
+                        {a.matricula && ` (matrícula ${a.matricula})`}
                         {a.beneficiarioId && ` — ${nomeBeneficiario(a.beneficiarioId)}`}
                         {" em "}
                         {new Date(a.data).toLocaleString("pt-BR")}
@@ -798,6 +974,8 @@ function Comprovantes() {
                         {a.valorAnterior !== undefined &&
                           a.valorNovo !== undefined &&
                           ` • De ${formatCurrency(a.valorAnterior)} para ${formatCurrency(a.valorNovo)}`}
+                        {a.statusAnterior && ` • Situação anterior: ${statusComprovanteLabels[a.statusAnterior]}`}
+                        {a.camposAlterados?.map((c) => ` • ${chaveCampoLabel[c.chave]}: de "${c.antes || "—"}" para "${c.depois || "—"}"`)}
                         {a.comentario && ` • "${a.comentario}"`}
                       </li>
                     ))}
@@ -822,6 +1000,7 @@ function Comprovantes() {
           valorExtraido={divergencia.valorExtraido}
           valorCadastrado={divergencia.valorCadastrado}
           justificativaServidor={divergencia.justificativaServidor}
+          podeAtualizarCadastro={isGerencia}
           onAprovarEAtualizar={aprovarEAtualizarCadastro}
           onSolicitarCorrecao={solicitarCorrecaoDivergencia}
           onRecusar={recusarDivergencia}

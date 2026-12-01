@@ -1,7 +1,7 @@
 import { registrarSolicitacaoRequerimentoServidor } from "@/lib/acompanhamento-documental";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { requerimentos, analistaReferencia, gerenteReferencia, formatCompetencia } from "@/lib/mock-data";
+import { requerimentos, analistaReferencia, gerenteReferencia, formatCompetencia, checklistPorTipo } from "@/lib/mock-data";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getAdminRole } from "@/components/AdminLayout";
 import { FileText, X, Eye, ZoomIn, ClipboardList } from "lucide-react";
@@ -338,7 +338,7 @@ function Fila() {
                   <div>
                     <p className="text-sm font-medium mb-2">Checklist de verificação</p>
                     <div className="space-y-2 text-sm">
-                      {cur.checklist.map((c) => (
+                      {checklistPorTipo(cur).map((c) => (
                         <label key={c} className="flex items-center gap-2">
                           <input type="checkbox" defaultChecked />
                           {c}

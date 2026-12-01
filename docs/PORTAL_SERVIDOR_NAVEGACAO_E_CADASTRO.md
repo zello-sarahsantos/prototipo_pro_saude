@@ -94,4 +94,12 @@
 
 ---
 
+## 9. Fase 1 — reunião de 24/11/2026 (Mudança de Plano e Pagamentos)
+
+- **Mudança de Plano — dependentes** (`servidor.requerimento.novo-plano.tsx`, também usado pela Associação): a "Situação Atual" mostra plano, operadora e valor individual do **próprio** dependente e se ele está no mesmo plano do titular ou em plano diferente. Campo opcional novo `Dependente.operadora` (ausente = plano do titular). Opções com textos mais claros: "Manter no plano atual", "Passar para o novo plano do titular", "Passar para outro plano (diferente do titular)", "Excluir dependente do benefício" (com "Motivo da exclusão" e "Data da exclusão"). Valores técnicos inalterados.
+- **Checklist de aprovação da Mudança de Plano** (GERDAB): itens efetivamente conferidos — ver `docs/MODULO_PAGAMENTO.md`, seção 15.2.
+- **Pagamentos no Portal:** envio com leitura da IA em segundo plano ("Em análise" → "Aguardando sua conferência" → conferência em `/servidor/pagamentos/conferir/$id` → GERDAB), banner de conferência pendente na página Pagamentos e aviso no sino. Detalhes em `docs/MODULO_PAGAMENTO.md`, seção 15.11.
+
+---
+
 *Fim do documento.*

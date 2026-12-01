@@ -5,7 +5,7 @@ import { BTN_NEGATIVO, BTN_NEUTRO, BTN_POSITIVO, BTN_PRIMARIO } from "@/lib/ui-b
 import { SecaoExpansivel as Secao } from "@/components/SecaoExpansivel";
 import { getAdminRole } from "@/components/AdminLayout";
 import { RetroativosNav } from "@/components/RetroativosNav";
-import { analistaReferencia, formatCompetencia, formatCurrency, gerenteReferencia } from "@/lib/mock-data";
+import { analistaReferencia, formatCompetencia, formatCurrency, gerenteMatriculaReferencia, gerenteReferencia } from "@/lib/mock-data";
 import { garantirMassaDemonstracaoRetroativos } from "@/lib/massa-demonstracao";
 import { getMatriculaPorCpf } from "@/lib/base-institucional";
 import { getAssociacaoModelo, ROTULO_PLANO_POR_ASSOCIACAO } from "@/lib/planilhas-associacao";
@@ -29,6 +29,7 @@ import {
   MOTIVOS_RESSARCIMENTO,
   TIPOS_DOCUMENTO_RETROATIVO,
   aprovarCompetencia,
+  aprovarPorExcecaoRetroativo,
   calcularValorRessarcir,
   complementarObservacao,
   corrigirMesAnoPagamento,
@@ -81,8 +82,9 @@ const PLURAL: Record<StatusRetroativo, [string, string]> = {
   aguardando_complementacao: ["aguardando complementação", "aguardando complementação"],
   complementacao_recebida: ["complementação recebida", "complementações recebidas"],
   nao_autorizada: ["não autorizada", "não autorizadas"],
+  aprovada_pelo_gerente: ["aprovada pelo gerente", "aprovadas pelo gerente"],
 };
-const ORDEM: StatusRetroativo[] = ["complementacao_recebida", "em_analise", "aguardando_complementacao", "autorizada", "nao_autorizada"];
+const ORDEM: StatusRetroativo[] = ["complementacao_recebida", "em_analise", "aguardando_complementacao", "autorizada", "aprovada_pelo_gerente", "nao_autorizada"];
 
 function resumoSituacao(s: SolicitacaoRetroativa): string {
   const contagem = new Map<StatusRetroativo, number>();
@@ -354,7 +356,13 @@ function CompetenciaView({ s, c, responsavel, onMudou, onFechar }: { s: Solicita
   const situacao = getSituacaoApuracao(c);
   const ressarcirSalvo = calcularValorRessarcir(c);
   const individual = s.origem === "individual";
-  const decidida = individual && (estado === "aprovado" || estado === "negado");
+  const porExcecao = estado === "aprovado_pelo_gerente";
+  const decidida = (individual && (estado === "aprovado" || estado === "negado")) || porExcecao;
+  // Fase 1 (reunião 24/11/2026) — "Aprovar por exceção" é exclusivo da Gerência.
+  const isGerenciaView = getAdminRole() === "gerencia";
+  const [pedindoExcecao, setPedindoExcecao] = useState(false);
+  const [justExcecao, setJustExcecao] = useState("");
+  const ultimaExcecao = porExcecao ? c.decisoes[c.decisoes.length - 1] : undefined;
   const ciclos = getCiclosCompetencia(s, c);
   const compl = c.complementacoes ?? [];
   const ultimaRecebida = [...compl].reverse().find((e) => e.tipo === "recebida");
@@ -437,7 +445,9 @@ function CompetenciaView({ s, c, responsavel, onMudou, onFechar }: { s: Solicita
       ? `Valor Pago ${dinheiro(c.valorPagoContracheque)} · Valor Devido ${c.valorDevidoValidado ? dinheiro(c.valorDevido) : "pendente"}${ressarcirSalvo !== undefined ? ` · Ressarcir ${dinheiro(ressarcirSalvo)}` : ""}`
       : "Apuração ainda não preenchida";
   const resumoObservacao = c.observacaoComplemento ? "Texto do sistema + complemento da GERDAB" : "Texto gerado pelo sistema";
-  const resumoDecisao = individual
+  const resumoDecisao = porExcecao
+    ? "Aprovado pelo gerente (exceção)"
+    : individual
     ? decidida
       ? estado === "aprovado" ? "Competência autorizada" : "Competência não autorizada"
       : faltam.length > 0
@@ -647,7 +657,17 @@ function CompetenciaView({ s, c, responsavel, onMudou, onFechar }: { s: Solicita
             </div>
           )
         )}
-        {individual ? (
+        {porExcecao && ultimaExcecao && ultimaExcecao.dominio === "excecao_gerencia" && (
+          <div className="rounded-lg border border-sky-700/30 bg-sky-500/5 p-3 text-base space-y-1" role="status">
+            <p className="font-medium">Aprovado pelo gerente (aprovação por exceção)</p>
+            <p className="text-muted-foreground">
+              {ultimaExcecao.responsavel} — matrícula {ultimaExcecao.matricula} — em {dataHora(ultimaExcecao.dataHora)}.
+            </p>
+            {ultimaExcecao.justificativa && <p className="text-muted-foreground">Justificativa: {ultimaExcecao.justificativa}</p>}
+            <p className="text-sm text-muted-foreground">Fica fora da consolidação normal e sai no relatório "Aprovado pelo gerente".</p>
+          </div>
+        )}
+        {porExcecao ? null : individual ? (
           !decidida ? (
             !pedindoJust ? (
               <div className="flex flex-wrap gap-2 items-center">
@@ -697,6 +717,44 @@ function CompetenciaView({ s, c, responsavel, onMudou, onFechar }: { s: Solicita
             )}
           </div>
         )}
+        {/* Fase 1 — aprovação por exceção (Gerência): em análise, não autorizada ou não habilitada. */}
+        {isGerenciaView && !porExcecao && estado !== "aprovado" && estado !== "habilitado" && (
+          !pedindoExcecao ? (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button onClick={() => setPedindoExcecao(true)} className={BTN_NEUTRO}>Aprovar por exceção</button>
+              <span className="text-sm text-muted-foreground">Exclusivo da Gerência — dispensa as pendências e gera "Aprovado pelo gerente".</span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <textarea
+                value={justExcecao}
+                onChange={(e) => setJustExcecao(e.target.value)}
+                rows={2}
+                placeholder="Justificativa da aprovação por exceção (obrigatória, mínimo 3 palavras)"
+                className="w-full border border-border rounded-md px-3 py-2 text-base bg-background"
+              />
+              <p className="text-sm text-muted-foreground">
+                Será registrado: {gerenteReferencia} (matrícula {gerenteMatriculaReferencia}), data e hora e a justificativa.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  disabled={justExcecao.trim().split(/\s+/).filter(Boolean).length < 3}
+                  onClick={() =>
+                    executar(() => {
+                      aprovarPorExcecaoRetroativo(s.id, c.competenciaReferencia, justExcecao, gerenteReferencia, gerenteMatriculaReferencia);
+                      setPedindoExcecao(false);
+                      setJustExcecao("");
+                    })
+                  }
+                  className={`${BTN_POSITIVO} disabled:opacity-50 disabled:cursor-not-allowed`}
+                >
+                  Confirmar — aprovar por exceção
+                </button>
+                <button onClick={() => setPedindoExcecao(false)} className={BTN_NEUTRO}>Cancelar</button>
+              </div>
+            </div>
+          )
+        )}
         {erro && <p className="text-sm text-destructive" role="alert">{erro}</p>}
       </Secao>
 
@@ -732,5 +790,6 @@ function textoEvento(e: CompetenciaRetroativa["apuracao"][number] | CompetenciaR
       case "observacao_complementada": return "Observação complementada";
     }
   }
+  if (e.dominio === "excecao_gerencia") return `Aprovado pelo gerente (exceção) — matrícula ${e.matricula}`;
   return { aprovado: "Competência autorizada", negado: "Competência não autorizada", habilitado: "Registro habilitado para ressarcimento", desabilitado: "Registro não habilitado" }[e.decisao];
 }

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   ChevronRight,
   FileUp,
@@ -43,6 +43,16 @@ function PagamentosHome() {
   const historicoId = useId();
 
   const comprovantes = useMemo(() => getComprovantesUnificados(), [refreshKey]);
+  // Fase 1 — leitura da IA em segundo plano: enquanto houver comprovante "em análise" pela IA,
+  // relê a lista periodicamente para mostrar "Aguardando sua conferência" assim que a leitura
+  // simulada terminar (sem backend, a transição é resolvida na leitura dos dados).
+  const temLeituraEmAndamento = comprovantes.some((c) => c.status === "em_leitura_ia");
+  useEffect(() => {
+    if (!temLeituraEmAndamento) return;
+    const timer = window.setInterval(() => setRefreshKey((k) => k + 1), 3000);
+    return () => window.clearInterval(timer);
+  }, [temLeituraEmAndamento]);
+  const aguardandoConferencia = comprovantes.filter((c) => c.status === "aguardando_conferencia");
   const daCompetenciaAtual = comprovantes.filter((c) => c.competencia === competenciaAtual);
   const competenciasPendentes = useMemo(() => getCompetenciasPendentes(), [refreshKey]);
   const beneficiariosFaltantes = useMemo(() => getBeneficiariosFaltantes(competenciaAtual), [refreshKey]);
@@ -104,9 +114,36 @@ function PagamentosHome() {
           </div>
           <div className="flex-1">
             <p className="font-semibold text-sm">Enviar comprovante de pagamento</p>
-            <p className="text-xs opacity-90">Competência vigente ({formatCompetencia(competenciaAtual)}) — boleto, recibo ou demonstrativo</p>
+            <p className="text-xs opacity-90">
+              Competência vigente ({formatCompetencia(competenciaAtual)}) — boleto e comprovante de pagamento, recibo ou
+              demonstrativo
+            </p>
           </div>
         </Link>
+      )}
+
+      {/* Fase 1 — conferência pendente após a leitura da IA em segundo plano. */}
+      {aguardandoConferencia.length > 0 && (
+        <section className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-2" role="status">
+          <p className="text-sm font-medium">
+            {aguardandoConferencia.length === 1
+              ? "A leitura de 1 comprovante foi concluída."
+              : `A leitura de ${aguardandoConferencia.length} comprovantes foi concluída.`}{" "}
+            Confira os dados e confirme o envio.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {aguardandoConferencia.map((c) => (
+              <Link
+                key={c.id}
+                to="/servidor/pagamentos/conferir/$id"
+                params={{ id: c.id }}
+                className="text-xs font-medium bg-primary text-primary-foreground rounded-md px-3 py-1.5 hover:bg-primary-light"
+              >
+                Conferir {c.arquivos.map((a) => a.nome).join(", ")}
+              </Link>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Contexto 2 — QUALQUER competência anterior: um único bloco "Ressarcimento retroativo" (períodos

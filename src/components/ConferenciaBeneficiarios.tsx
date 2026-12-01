@@ -4,8 +4,13 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, FileText, RefreshCw } from "luc
 import { CamposExtraidosForm } from "@/components/CamposExtraidosForm";
 import { tipoDocumentoArquivoLabels, tiposDoArquivo, type BeneficiarioPagamento, type CampoExtraido, type DocumentoDetectado } from "@/lib/mock-data";
 import {
+  CAMPOS_OBRIGATORIOS_COMPROVANTE,
+  envioTemComprovantePagamento,
+  getComprovanteIncompleto,
   getDivergenciaBoletoComprovante,
   getElegibilidade,
+  pagadorEhTerceiro,
+  rotuloCampoObrigatorioComprovante,
   getItensFinanceiros,
   operadoraDivergeDoCadastro,
   valorDivergeDoCadastro,
@@ -33,6 +38,9 @@ export function ConferenciaBeneficiarios({
   onChangeJustificativaDivergencia,
   operadoraDivergenteConfirmada,
   onConfirmarOperadoraDivergente,
+  onSubstituir,
+  titulo = "Confira antes de enviar",
+  rotuloContinuar = "Confirmar e continuar",
 }: {
   arquivos: { nome: string; documentos: DocumentoDetectado[] }[];
   beneficiarios: BeneficiarioPagamento[];
@@ -54,7 +62,12 @@ export function ConferenciaBeneficiarios({
    *  operadora identificada divergir do cadastro. */
   operadoraDivergenteConfirmada: Record<string, boolean>;
   onConfirmarOperadoraDivergente: (beneficiarioId: string) => void;
+  /** Substituir o comprovante (incompleto ou em nome de terceiro). Padrão: `onVoltar`. */
+  onSubstituir?: () => void;
+  titulo?: string;
+  rotuloContinuar?: string;
 }) {
+  const substituir = onSubstituir ?? onVoltar;
   const pseudoComprovante = {
     arquivos,
     beneficiarioIds: beneficiarios.map((b) => b.id),
@@ -71,6 +84,8 @@ export function ConferenciaBeneficiarios({
         if (naoIdentificado(g.campos) || !todaAltaConfianca(g.campos)) return false;
         const beneficiario = beneficiarios.find((b) => b.id === g.beneficiarioId);
         if (!beneficiario) return true;
+        if (getComprovanteIncompleto(pseudoComprovante, beneficiario).incompleto) return false;
+        if (pagadorEhTerceiro(g.campos, nomeTitular)) return false;
         const itens = getItensFinanceiros(pseudoComprovante, beneficiario);
         if (valorDivergeDoCadastro(itens, beneficiario.valorCadastrado).divergente) return false;
         if (operadoraDivergeDoCadastro(g.campos, beneficiario.operadora).divergente) return false;
@@ -83,7 +98,17 @@ export function ConferenciaBeneficiarios({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const todosResolvidos = gruposExtraidos.every((g) => !naoIdentificado(g.campos) && confirmados.has(g.beneficiarioId));
+  /** Bloqueios da Fase 1 (reunião 24/11/2026) — só se resolvem substituindo o comprovante. */
+  const bloqueioDoGrupo = (g: { beneficiarioId: string; campos: CampoExtraido[] }) => {
+    const beneficiario = beneficiarios.find((b) => b.id === g.beneficiarioId);
+    const incompleto = beneficiario ? getComprovanteIncompleto(pseudoComprovante, beneficiario) : { incompleto: false, faltantes: [] };
+    return { comprovanteIncompleto: incompleto, terceiro: pagadorEhTerceiro(g.campos, nomeTitular) };
+  };
+
+  const todosResolvidos = gruposExtraidos.every((g) => {
+    const b = bloqueioDoGrupo(g);
+    return !naoIdentificado(g.campos) && confirmados.has(g.beneficiarioId) && !b.comprovanteIncompleto.incompleto && !b.terceiro;
+  });
 
   return (
     <div className="space-y-4">
@@ -91,7 +116,7 @@ export function ConferenciaBeneficiarios({
         <button onClick={onVoltar} className="p-1 hover:bg-muted rounded-md">
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <h2 className="text-base font-semibold">Confira antes de enviar</h2>
+        <h2 className="text-base font-semibold">{titulo}</h2>
       </div>
 
       <div className="bg-card rounded-xl border border-border p-3 space-y-2">
@@ -112,7 +137,8 @@ export function ConferenciaBeneficiarios({
       <p className="text-sm text-muted-foreground">
         {gruposExtraidos.length} beneficiário{gruposExtraidos.length > 1 ? "s" : ""} identificado
         {gruposExtraidos.length > 1 ? "s" : ""} nos documentos acima. Confira os dados de cada um — a IA
-        pré-preenche a partir do conjunto de arquivos, mas você pode editar qualquer campo.
+        pré-preenche a partir do conjunto de arquivos. Pagador, valor e data do pagamento vêm do comprovante de
+        pagamento e não podem ser alterados à mão.
       </p>
 
       <div className="space-y-3">
@@ -136,6 +162,11 @@ export function ConferenciaBeneficiarios({
             ? operadoraDivergeDoCadastro(grupo.campos, beneficiario.operadora)
             : { divergente: false, operadoraExtraida: undefined };
           const operadoraConfirmada = !!operadoraDivergenteConfirmada[grupo.beneficiarioId];
+          const { comprovanteIncompleto, terceiro } = bloqueioDoGrupo(grupo);
+          const camposBloqueados = envioTemComprovantePagamento(pseudoComprovante, grupo.beneficiarioId)
+            ? CAMPOS_OBRIGATORIOS_COMPROVANTE
+            : [];
+          const bloqueadoParaSubstituir = comprovanteIncompleto.incompleto || terceiro;
 
           return (
             <div key={grupo.beneficiarioId} className="space-y-2">
@@ -157,8 +188,33 @@ export function ConferenciaBeneficiarios({
                 nomeTitular={nomeTitular}
                 decomposicaoValor={decomposicao}
                 divergenciaBoletoComprovante={boletoComprovanteDivergente}
+                camposBloqueados={camposBloqueados}
                 onChange={(campos) => onChangeGrupo(grupo.beneficiarioId, campos)}
               />
+
+              {comprovanteIncompleto.incompleto && (
+                <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-3 text-xs space-y-1" role="alert">
+                  <p className="font-medium text-destructive flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Comprovante incompleto: não foi possível identificar{" "}
+                    {comprovanteIncompleto.faltantes.map((c) => rotuloCampoObrigatorioComprovante[c]).join(", ")}.
+                  </p>
+                  <p className="text-muted-foreground">
+                    Envie o comprovante completo, de preferência em PDF. Não envie print parcial do extrato.
+                  </p>
+                </div>
+              )}
+
+              {terceiro && !comprovanteIncompleto.incompleto && (
+                <div className="bg-destructive/5 border border-destructive/20 rounded-lg p-3 text-xs space-y-1" role="alert">
+                  <p className="font-medium text-destructive flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Comprovante em nome de terceiro não é aceito.
+                  </p>
+                  <p className="text-muted-foreground">
+                    Substitua por um comprovante de pagamento em nome do titular ({nomeTitular}). O boleto pode estar em
+                    nome de terceiros (empresa, cônjuge titular do plano); a regra vale para o comprovante de pagamento.
+                  </p>
+                </div>
+              )}
 
               {operadoraDivergente && !confirmado && (
                 <div className="bg-warning/10 border border-warning/30 rounded-lg p-3 text-xs space-y-2">
@@ -211,7 +267,7 @@ export function ConferenciaBeneficiarios({
               )}
 
               <div className="flex flex-wrap gap-2">
-                {!confirmado && (
+                {!confirmado && !bloqueadoParaSubstituir && (
                   <button
                     onClick={() => {
                       if (!naoIdentificado(grupo.campos)) {
@@ -228,7 +284,15 @@ export function ConferenciaBeneficiarios({
                     Confirmar
                   </button>
                 )}
-                {incompleto && (
+                {bloqueadoParaSubstituir && (
+                  <button
+                    onClick={substituir}
+                    className="text-xs font-medium bg-primary text-primary-foreground rounded-md px-3 py-2 hover:bg-primary-light flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Substituir comprovante
+                  </button>
+                )}
+                {incompleto && !bloqueadoParaSubstituir && (
                   <button
                     onClick={onVoltar}
                     className="text-xs font-medium border border-border rounded-md px-3 py-2 hover:bg-muted flex items-center gap-1.5"
@@ -251,7 +315,7 @@ export function ConferenciaBeneficiarios({
           disabled={!todosResolvidos}
           className="flex-1 bg-primary text-primary-foreground rounded-md py-2.5 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary-light"
         >
-          Confirmar e continuar
+          {rotuloContinuar}
         </button>
       </div>
     </div>

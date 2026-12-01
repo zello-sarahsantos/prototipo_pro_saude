@@ -60,6 +60,7 @@ import { Route as AdminNegociacoesRecebidosRouteImport } from './routes/admin.ne
 import { Route as AdminNegociacoesNovaRouteImport } from './routes/admin.negociacoes.nova'
 import { Route as AdminNegociacoesIdRouteImport } from './routes/admin.negociacoes.$id'
 import { Route as AdminRelatoriosExtratoIndexRouteImport } from './routes/admin.relatorios.extrato.index'
+import { Route as ServidorPagamentosConferirIdRouteImport } from './routes/servidor.pagamentos.conferir.$id'
 import { Route as AdminRelatoriosPagamentosHistoricoRouteImport } from './routes/admin.relatorios.pagamentos_.historico'
 import { Route as AdminRelatoriosExtratoCpfRouteImport } from './routes/admin.relatorios.extrato.$cpf'
 
@@ -340,6 +341,12 @@ const AdminRelatoriosExtratoIndexRoute =
     path: '/relatorios/extrato/',
     getParentRoute: () => AdminRoute,
   } as any)
+const ServidorPagamentosConferirIdRoute =
+  ServidorPagamentosConferirIdRouteImport.update({
+    id: '/pagamentos/conferir/$id',
+    path: '/pagamentos/conferir/$id',
+    getParentRoute: () => ServidorRoute,
+  } as any)
 const AdminRelatoriosPagamentosHistoricoRoute =
   AdminRelatoriosPagamentosHistoricoRouteImport.update({
     id: '/relatorios/pagamentos_/historico',
@@ -406,6 +413,7 @@ export interface FileRoutesByFullPath {
   '/servidor/pagamentos/': typeof ServidorPagamentosIndexRoute
   '/admin/relatorios/extrato/$cpf': typeof AdminRelatoriosExtratoCpfRoute
   '/admin/relatorios/pagamentos/historico': typeof AdminRelatoriosPagamentosHistoricoRoute
+  '/servidor/pagamentos/conferir/$id': typeof ServidorPagamentosConferirIdRoute
   '/admin/relatorios/extrato/': typeof AdminRelatoriosExtratoIndexRoute
 }
 export interface FileRoutesByTo {
@@ -461,6 +469,7 @@ export interface FileRoutesByTo {
   '/servidor/pagamentos': typeof ServidorPagamentosIndexRoute
   '/admin/relatorios/extrato/$cpf': typeof AdminRelatoriosExtratoCpfRoute
   '/admin/relatorios/pagamentos/historico': typeof AdminRelatoriosPagamentosHistoricoRoute
+  '/servidor/pagamentos/conferir/$id': typeof ServidorPagamentosConferirIdRoute
   '/admin/relatorios/extrato': typeof AdminRelatoriosExtratoIndexRoute
 }
 export interface FileRoutesById {
@@ -517,6 +526,7 @@ export interface FileRoutesById {
   '/servidor/pagamentos/': typeof ServidorPagamentosIndexRoute
   '/admin/relatorios/extrato/$cpf': typeof AdminRelatoriosExtratoCpfRoute
   '/admin/relatorios/pagamentos_/historico': typeof AdminRelatoriosPagamentosHistoricoRoute
+  '/servidor/pagamentos/conferir/$id': typeof ServidorPagamentosConferirIdRoute
   '/admin/relatorios/extrato/': typeof AdminRelatoriosExtratoIndexRoute
 }
 export interface FileRouteTypes {
@@ -574,6 +584,7 @@ export interface FileRouteTypes {
     | '/servidor/pagamentos/'
     | '/admin/relatorios/extrato/$cpf'
     | '/admin/relatorios/pagamentos/historico'
+    | '/servidor/pagamentos/conferir/$id'
     | '/admin/relatorios/extrato/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -629,6 +640,7 @@ export interface FileRouteTypes {
     | '/servidor/pagamentos'
     | '/admin/relatorios/extrato/$cpf'
     | '/admin/relatorios/pagamentos/historico'
+    | '/servidor/pagamentos/conferir/$id'
     | '/admin/relatorios/extrato'
   id:
     | '__root__'
@@ -684,6 +696,7 @@ export interface FileRouteTypes {
     | '/servidor/pagamentos/'
     | '/admin/relatorios/extrato/$cpf'
     | '/admin/relatorios/pagamentos_/historico'
+    | '/servidor/pagamentos/conferir/$id'
     | '/admin/relatorios/extrato/'
   fileRoutesById: FileRoutesById
 }
@@ -1055,6 +1068,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRelatoriosExtratoIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/servidor/pagamentos/conferir/$id': {
+      id: '/servidor/pagamentos/conferir/$id'
+      path: '/pagamentos/conferir/$id'
+      fullPath: '/servidor/pagamentos/conferir/$id'
+      preLoaderRoute: typeof ServidorPagamentosConferirIdRouteImport
+      parentRoute: typeof ServidorRoute
+    }
     '/admin/relatorios/pagamentos_/historico': {
       id: '/admin/relatorios/pagamentos_/historico'
       path: '/relatorios/pagamentos/historico'
@@ -1176,6 +1196,7 @@ interface ServidorRouteChildren {
   ServidorRequerimentoNovoPlanoRoute: typeof ServidorRequerimentoNovoPlanoRoute
   ServidorRetroativoNovoRoute: typeof ServidorRetroativoNovoRoute
   ServidorPagamentosIndexRoute: typeof ServidorPagamentosIndexRoute
+  ServidorPagamentosConferirIdRoute: typeof ServidorPagamentosConferirIdRoute
 }
 
 const ServidorRouteChildren: ServidorRouteChildren = {
@@ -1191,6 +1212,7 @@ const ServidorRouteChildren: ServidorRouteChildren = {
   ServidorRequerimentoNovoPlanoRoute: ServidorRequerimentoNovoPlanoRoute,
   ServidorRetroativoNovoRoute: ServidorRetroativoNovoRoute,
   ServidorPagamentosIndexRoute: ServidorPagamentosIndexRoute,
+  ServidorPagamentosConferirIdRoute: ServidorPagamentosConferirIdRoute,
 }
 
 const ServidorRouteWithChildren = ServidorRoute._addFileChildren(

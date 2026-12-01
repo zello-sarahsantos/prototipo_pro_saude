@@ -25,6 +25,8 @@ import {
   getItensFinanceiros,
   statusDoBeneficiarioNoDocumento,
   beneficiarioTemCampoVazio,
+  CAMPOS_OBRIGATORIOS_COMPROVANTE,
+  envioTemComprovantePagamento,
 } from "@/lib/comprovante-status";
 import { ComprovanteStatusBadge } from "@/components/ComprovanteStatusBadge";
 import { CamposExtraidosForm } from "@/components/CamposExtraidosForm";
@@ -345,6 +347,9 @@ export function ConsolidadoCompetencia({
                               decomposicaoValor={decomposicao}
                               divergenciaBoletoComprovante={boletoComprovanteDivergente}
                               readOnly={!editavel}
+                              camposBloqueados={
+                                envioTemComprovantePagamento(c, grupo.beneficiarioId) ? CAMPOS_OBRIGATORIOS_COMPROVANTE : []
+                              }
                               onChange={
                                 editavel
                                   ? (campos) =>

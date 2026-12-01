@@ -88,6 +88,68 @@ export function getDivergencia(
   return valorDivergeDoCadastro(itens, beneficiario.valorCadastrado);
 }
 
+/** Campos do Comprovante de Pagamento que comprovam quem pagou, quanto e quando — Fase 1 (reunião
+ *  24/11/2026): não podem ser preenchidos à mão pelo Servidor; se faltarem, o documento volta
+ *  como incompleto para substituição. */
+export const CAMPOS_OBRIGATORIOS_COMPROVANTE: CampoExtraido["chave"][] = ["pagador", "valor", "dataPagamento"];
+
+export const rotuloCampoObrigatorioComprovante: Partial<Record<CampoExtraido["chave"], string>> = {
+  pagador: "pagador",
+  valor: "valor",
+  dataPagamento: "data do pagamento",
+};
+
+/** Arquivos do envio que contêm um Comprovante de Pagamento cobrindo o beneficiário. */
+function arquivosComComprovanteDoBeneficiario(
+  comprovante: Pick<Comprovante, "arquivos" | "beneficiarioIds">,
+  beneficiarioId: string,
+): ArquivoAnexado[] {
+  return comprovante.arquivos.filter((a) =>
+    (a.documentos ?? []).some(
+      (d) =>
+        d.tipo === "comprovante_pagamento" &&
+        beneficiariosCobertosPeloDocumento(d, comprovante.beneficiarioIds).includes(beneficiarioId),
+    ),
+  );
+}
+
+/** `true` quando o envio do beneficiário inclui Comprovante de Pagamento — nesse caso pagador,
+ *  valor e data do pagamento ficam somente leitura para o Servidor. */
+export function envioTemComprovantePagamento(
+  comprovante: Pick<Comprovante, "arquivos" | "beneficiarioIds">,
+  beneficiarioId: string,
+): boolean {
+  return arquivosComComprovanteDoBeneficiario(comprovante, beneficiarioId).length > 0;
+}
+
+/**
+ * Comprovante de Pagamento incompleto (Fase 1): lê **só** o(s) arquivo(s) marcado(s) como
+ * Comprovante de Pagamento — o valor de um Boleto não supre o valor do comprovante — e devolve
+ * os dados obrigatórios que não foram identificados (pagador, valor, data do pagamento).
+ */
+export function getComprovanteIncompleto(
+  comprovante: Pick<Comprovante, "arquivos" | "beneficiarioIds" | "competencia">,
+  beneficiario: BeneficiarioPagamento,
+): { incompleto: boolean; faltantes: CampoExtraido["chave"][] } {
+  const arquivos = arquivosComComprovanteDoBeneficiario(comprovante, beneficiario.id);
+  if (arquivos.length === 0) return { incompleto: false, faltantes: [] };
+  const campos = arquivos.flatMap((a) =>
+    gerarCamposExtraidos(beneficiario, comprovante.competencia, a.nome, ["comprovante_pagamento"]),
+  );
+  const faltantes = CAMPOS_OBRIGATORIOS_COMPROVANTE.filter(
+    (chave) => !campos.some((c) => c.chave === chave && c.valor.trim() !== ""),
+  );
+  return { incompleto: faltantes.length > 0, faltantes };
+}
+
+/** Pagador do comprovante diferente do titular do grupo familiar — Fase 1: comprovante em nome de
+ *  terceiro não é aceito (o boleto pode estar em nome de terceiros; só o comprovante conta). */
+export function pagadorEhTerceiro(campos: CampoExtraido[], nomeTitular: string | undefined): boolean {
+  if (!nomeTitular) return false;
+  const pagador = campos.find((c) => c.chave === "pagador")?.valor.trim();
+  return !!pagador && pagador !== nomeTitular;
+}
+
 /** Verifica se a `operadora` extraída em `campos` diverge da operadora cadastrada — só considera
  *  divergência quando o campo foi de fato identificado (Recibo/Demonstrativo não extraem
  *  `operadora`, então nunca acionam esse alerta, ver taxonomia da Etapa 4). */
@@ -127,8 +189,14 @@ export function getElegibilidade(
 export function recomputeStatusGeral(porBeneficiario: StatusBeneficiarioComprovante[]): StatusComprovante {
   const statuses = porBeneficiario.map((p) => p.status);
 
+  if (statuses.some((s) => s === "em_leitura_ia")) return "em_leitura_ia";
+  if (statuses.some((s) => s === "aguardando_conferencia")) return "aguardando_conferencia";
   if (statuses.some((s) => s === "em_analise")) return "em_analise";
   if (statuses.every((s) => s === "aprovado")) return "aprovado";
+  // Aprovação por exceção (Fase 1): basta 1 beneficiário aprovado por exceção, sem nada pendente,
+  // para o documento resumir como "Aprovado pelo gerente" — é o que o leva ao relatório separado.
+  if (statuses.some((s) => s === "aprovado_pelo_gerente") && !statuses.some((s) => s === "correcao_solicitada"))
+    return "aprovado_pelo_gerente";
   if (statuses.some((s) => s === "correcao_solicitada")) return "correcao_solicitada";
   if (statuses.some((s) => s === "recusado")) return "aprovado_com_ressalva";
   if (statuses.some((s) => s === "aprovado_com_ressalva")) return "aprovado_com_ressalva";

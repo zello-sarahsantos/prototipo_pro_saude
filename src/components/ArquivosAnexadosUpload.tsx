@@ -112,6 +112,18 @@ export function ArquivosAnexadosUpload({
             </ul>
           </>
         )}
+        {/* Fase 1 (reunião 24/11/2026) — orientação em tom neutro, sem caixa alta nem vermelho. */}
+        <div className="mt-2 pt-2 border-t border-border text-muted-foreground space-y-1">
+          <p>
+            O boleto mostra o valor cobrado; o comprovante de pagamento mostra quem pagou e quando. Por isso, quando
+            enviar boleto, envie também o comprovante.
+          </p>
+          <p>
+            O comprovante de pagamento deve estar em nome do titular e trazer pagador, valor e data do pagamento. Envie
+            o comprovante completo, de preferência em PDF. Não envie print parcial do extrato. O boleto pode estar em
+            nome de terceiros (empresa ou cônjuge titular do plano).
+          </p>
+        </div>
       </div>
 
       <div className="space-y-3">

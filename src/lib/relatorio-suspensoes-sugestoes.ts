@@ -221,6 +221,10 @@ export function lerSugestoesComprovantes(): ResultadoFonteSuspensao {
         ign.somar("Titular adimplente na competência");
         continue;
       }
+      if (r.classificacao === "aprovado_gerencia") {
+        ign.somar("Pagamento aprovado pelo gerente (aprovação por exceção)");
+        continue;
+      }
       if (r.classificacao === "requer_analise") {
         ign.somar("Comprovante em análise pela GERDAB (ainda não é inadimplência)");
         continue;
@@ -477,6 +481,7 @@ function verificarComprovante(base: RegistroSuspensao): Verificacao {
   const r = F().registrosFechamento(comp).find((x) => x.origem === "individual" && ((!!x.matricula && x.matricula === base.titular.matricula) || (!!x.cpf && x.cpf === base.titular.cpf)));
   if (!r) return { estado: "nao_verificavel", detalhe: `O titular não consta no Fechamento de ${competenciaPorExtenso(comp)}.` };
   if (r.classificacao === "adimplente") return { estado: "regularizada", detalhe: `O Fechamento de ${competenciaPorExtenso(comp)} classifica o titular como adimplente (comprovante aprovado).` };
+  if (r.classificacao === "aprovado_gerencia") return { estado: "regularizada", detalhe: `O pagamento de ${competenciaPorExtenso(comp)} foi aprovado pelo gerente (aprovação por exceção).` };
   if (r.classificacao === "requer_analise") return { estado: "apresentada_nao_aprovada", detalhe: `Há comprovante de ${competenciaPorExtenso(comp)} apresentado, ainda em análise pela GERDAB: a entrega não equivale à aprovação.` };
   return { estado: "aberta", detalhe: `O Fechamento de ${competenciaPorExtenso(comp)} segue classificando o titular como inadimplente (comprovante ausente ou recusado). Comprovantes de outras competências não regularizam esta.` };
 }

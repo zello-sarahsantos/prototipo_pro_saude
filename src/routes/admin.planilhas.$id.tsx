@@ -6,6 +6,7 @@ import { PlanilhaStatusBadge } from "@/components/PlanilhaStatusBadge";
 import { SecaoExpansivel as Secao } from "@/components/SecaoExpansivel";
 import { BTN_NEGATIVO, BTN_NEUTRO, BTN_POSITIVO, BTN_PRIMARIO } from "@/lib/ui-botoes";
 import { analistaReferencia, formatCompetencia, formatCurrency, gerenteReferencia } from "@/lib/mock-data";
+import { getClassificacaoAtivoInativoPorCpf } from "@/lib/base-institucional";
 import {
   confirmarAnaliseFinanceira,
   decidirPlanilhaAssociacao,
@@ -14,6 +15,7 @@ import {
   getAssociacaoModelo,
   getColunasModelo,
   getHistoricoAnaliseFinanceira,
+  linhaPodeSerConsiderada,
   listarPlanilhasAssociacao,
   statusAtualPlanilha,
   statusPlanilhaLabels,
@@ -52,6 +54,14 @@ export const Route = createFileRoute("/admin/planilhas/$id")({
 const dataISO = (iso?: string) => (iso ? iso.split("-").reverse().join("/") : "—");
 const dataHora = (iso: string) => new Date(iso).toLocaleString("pt-BR");
 
+type FiltroSituacaoTitular = "todos" | "ativo" | "inativo";
+
+/** Fase 1 (reunião 24/11/2026) — situação do titular (Ativo/Inativo) segundo o cadastro do servidor
+ *  (`getClassificacaoAtivoInativoPorCpf`, mesma regra do Ressarcimento de meses anteriores). */
+function situacaoTitular(cpfTitular: string): "ativo" | "inativo" | undefined {
+  return getClassificacaoAtivoInativoPorCpf(cpfTitular).grupo;
+}
+
 function AnalisePlanilhaAssociacao() {
   const { id } = Route.useParams();
   const responsavel = getAdminRole() === "gerencia" ? gerenteReferencia : analistaReferencia;
@@ -75,6 +85,7 @@ function AnalisePlanilhaAssociacao() {
   const [erro, setErro] = useState("");
   const [baixando, setBaixando] = useState<number | null>(null);
   const [historicoAberto, setHistoricoAberto] = useState(false);
+  const [filtroSituacao, setFiltroSituacao] = useState<FiltroSituacaoTitular>("todos");
 
   const status = planilha ? statusAtualPlanilha(planilha) : undefined;
   const analiseVigente = planilha ? getAnaliseFinanceiraVigente(planilha) : undefined;
@@ -102,8 +113,12 @@ function AnalisePlanilhaAssociacao() {
   const ehAssefaz = getAssociacaoModelo(p.associacao) === "Assefaz";
   const colunas = getColunasModelo(p.associacao, "ordinario");
   const encerrada = status === "correcao_solicitada" || status === "negada";
-  const validos = versao.registros.map((r, i) => (r.status === "válido" ? i : -1)).filter((i) => i >= 0);
+  // Fase 1 — linhas selecionáveis: válidas e "Com atenção" (a GERDAB decide); "Não elegível" nunca.
+  const validos = versao.registros.map((r, i) => (linhaPodeSerConsiderada(r) ? i : -1)).filter((i) => i >= 0);
   const naoValidos = versao.registros.length - validos.length;
+  const comAtencao = versao.registros.filter((r) => r.status === "atenção").length;
+  const passaFiltroSituacao = (cpfTitular: string) =>
+    filtroSituacao === "todos" || situacaoTitular(cpfTitular) === filtroSituacao;
   const historico = getHistoricoAnaliseFinanceira(p);
 
   function valorPlano(r: RegistroPlanilhaAssociacao) {
@@ -222,18 +237,40 @@ function AnalisePlanilhaAssociacao() {
           )}
           {erro && <p className="text-sm text-destructive" role="alert">{erro}</p>}
 
+          {comAtencao > 0 && !encerrada && (
+            <p className="text-sm rounded-md border border-warning/40 bg-warning/5 px-3 py-2" role="status">
+              {comAtencao} linha{comAtencao > 1 ? "s" : ""} com atenção: confira o motivo e decida se será considerada.
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-xs text-muted-foreground">Situação do titular:</span>
+            {(["todos", "ativo", "inativo"] as FiltroSituacaoTitular[]).map((f) => (
+              <button
+                key={f}
+                onClick={() => setFiltroSituacao(f)}
+                className={`px-3 py-1 rounded-full text-xs font-medium ${filtroSituacao === f ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+              >
+                {f === "todos" ? "Todos" : f === "ativo" ? "Ativos" : "Inativos"}
+              </button>
+            ))}
+          </div>
+
           <div className="overflow-auto border border-border rounded-lg max-h-[30rem]" aria-label="Planilha completa enviada pela Associação">
             <table className="w-full text-sm">
               <thead className="bg-muted/60 text-xs text-muted-foreground sticky top-0">
                 <tr>
                   {(!encerrada) && <th className="px-3 py-2 w-10" />}
                   {colunas.map((c) => (<th key={c} className={`px-3 py-2 whitespace-nowrap ${c.startsWith("Valor") ? "text-right" : "text-left"}`}>{c}</th>))}
+                  <th className="text-left px-3 py-2 whitespace-nowrap">Situação do titular (cadastro)</th>
                   <th className="text-left px-3 py-2 whitespace-nowrap">Validação (sistema)</th>
                 </tr>
               </thead>
               <tbody>
                 {versao.registros.map((r, i) => {
-                  const valido = r.status === "válido";
+                  if (!passaFiltroSituacao(r.cpfTitular)) return null;
+                  const valido = linhaPodeSerConsiderada(r);
+                  const sit = situacaoTitular(r.cpfTitular);
                   const marcada = selecionados.has(i);
                   const podeSelecionar = valido && !encerrada && editando;
                   const considerada = valido && !editando && marcada;
@@ -241,7 +278,7 @@ function AnalisePlanilhaAssociacao() {
                   return (
                     <tr
                       key={i}
-                      className={`border-t border-border ${!valido ? "bg-warning/5" : considerada ? "bg-success/5" : naoConsiderada ? "opacity-50" : marcada ? "bg-primary/5" : ""}`}
+                      className={`border-t border-border ${!valido || r.status === "atenção" ? "bg-warning/5" : considerada ? "bg-success/5" : naoConsiderada ? "opacity-50" : marcada ? "bg-primary/5" : ""}`}
                     >
                       {!encerrada && (
                         <td className="px-3 py-2">
@@ -262,6 +299,9 @@ function AnalisePlanilhaAssociacao() {
                       <td className="px-3 py-2 text-right whitespace-nowrap">{formatCurrency(r.valor)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{valorPlano(r)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{dataISO(r.dataPagamento)}</td>
+                      {/* "Observações" do modelo: o registro normalizado não guarda o texto livre da associação. */}
+                      {colunas.includes("Observações") && <td className="px-3 py-2 text-muted-foreground">—</td>}
+                      <td className="px-3 py-2 whitespace-nowrap">{sit === "ativo" ? "Ativo" : sit === "inativo" ? "Inativo" : "Não identificado"}</td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span className={r.status === "válido" ? "" : "font-medium text-warning"}>{r.status === "válido" ? "Válido" : r.status === "atenção" ? "Atenção" : "Não elegível"}</span>
                         {r.motivo && <span className="text-xs text-muted-foreground"> — {r.motivo}</span>}
@@ -274,7 +314,7 @@ function AnalisePlanilhaAssociacao() {
           </div>
           <p className="text-xs text-muted-foreground">
             A coluna "Validação (sistema)" é resultado da conferência automática e não faz parte do arquivo da Associação — o arquivo original nunca é
-            alterado pela decisão da GERDAB. {naoValidos > 0 && `${naoValidos} linha(s) com pendência de validação não podem ser selecionadas.`} Protótipo:
+            alterado pela decisão da GERDAB. {naoValidos > 0 && `${naoValidos} linha(s) não elegível(is) não podem ser selecionadas.`} Protótipo:
             o download é uma reconstrução dos registros normalizados da versão; em produção entrega o XLSX efetivamente enviado e armazenado.
           </p>
 

@@ -2156,6 +2156,14 @@ Ressarcimento de meses anteriores, Ressarcimento de Negociações, Relatório de
 **Documentação (2)** — Histórico de Comprovações, Documentação e Pendências; **Cadastro (1)** — Beneficiários / Contratos; **Gerencial (1)** — Visões Gerenciais.
 Durante uma pesquisa o destaque é ocultado. Rotas, indicadores e conteúdo dos relatórios não foram alterados. Para os perfis **Servidor** e **Associação** os cartões dos Relatórios de **Suspensões** e de **Alterações** **não aparecem** (as rotas também são protegidas; ver §3.33 e §3.34). Regra única `ehPerfilGerdab`.
 
+### 3.35 Fase 1 — reunião de 24/11/2026: aprovados pela Gerência e planilhas das associações
+
+- **Fechamento de Pagamento** (`/admin/relatorios/pagamentos`): nova classificação `aprovado_gerencia` ("Aprovado pelo gerente", aprovação por exceção da Gerência). Fica fora de Adimplentes/Inadimplentes, do "Valor a pagar" e do relatório oficial ao NURFI; tem card, aba e exportação próprios (gerente, matrícula, data/hora, justificativa, situação anterior). Visível e exportável para Analista e Gerência. A aprovação comum da Gerência continua em Adimplentes.
+- **Ressarcimento de meses anteriores** (`/admin/relatorios/retroativos`): seção "Aprovado pelo gerente (relatório separado)" com exportação própria; essas competências não entram na Consolidação nem no relatório normal.
+- **Planilha da associação** (`/admin/planilhas/$id`): coluna "Situação do titular (cadastro)" e filtro Todos/Ativos/Inativos; linhas "Com atenção" passam a ser selecionáveis pela GERDAB (só "Não elegível" bloqueia o envio da associação e nunca é selecionável).
+- **Relatório de Suspensões:** "Aprovado pelo gerente" é tratado como regularizado (não gera sugestão de suspensão). **Relatório de Alterações:** a pendência "não validado" passa a nomear a situação "aprovado pelo gerente — relatório separado".
+- Detalhes, regras substituídas e roteiro de teste: `docs/MODULO_PAGAMENTO.md`, seção 15.
+
 ---
 
 ## 4. Fora de escopo (decisão explícita, registrada desde já)

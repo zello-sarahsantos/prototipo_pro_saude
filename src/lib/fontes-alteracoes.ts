@@ -87,7 +87,7 @@ export interface RessarcimentoLite {
   matricula?: string;
   cpf?: string;
   competencia: string;
-  classificacao: "adimplente" | "inadimplente" | "requer_analise";
+  classificacao: "adimplente" | "inadimplente" | "requer_analise" | "aprovado_gerencia";
   valorGrupo: number;
   valorRessarcir: number;
   /** Valor vindo do ressarcimento retroativo (diferença): nunca usado como Valor NURFI. */

@@ -423,7 +423,13 @@ function StepDependentes({
       </div>
       
       {ativos.map((dep) => {
-        const isSamePlanAsTitular = dep.plano === servidor.plano;
+        // Dependente sem operadora própria está no plano do titular (grupo familiar); só é "plano
+        // diferente" quando tem operadora própria distinta da do titular. (A comparação anterior pelo
+        // texto do plano marcava "Bradesco (grupo familiar)" como diferente de "Bradesco Saúde".)
+        const isSamePlanAsTitular = !dep.operadora || dep.operadora === servidor.operadora;
+        // Fase 1 (reunião 24/11/2026): situação atual do PRÓPRIO dependente — quando ele está em plano
+        // diferente do titular, operadora/plano/valor são os dele, nunca os do titular.
+        const operadoraDependente = dep.operadora ?? servidor.operadora;
         const currentData = dependentsData[dep.id] || { action: "manter" };
         
         return (
@@ -445,26 +451,22 @@ function StepDependentes({
                   <p className="font-medium">{dep.idade} anos</p>
                 </div>
                 <div>
+                  <span className="text-muted-foreground">Plano:</span>
+                  <p className="font-medium">{dep.plano}</p>
+                </div>
+                <div>
                   <span className="text-muted-foreground">Operadora:</span>
-                  <p className="font-medium">{servidor.operadora}</p>
+                  <p className="font-medium">{operadoraDependente}</p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Modalidade:</span>
-                  <p className="font-medium">{servidor.tipoPlano}</p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Valor:</span>
+                  <span className="text-muted-foreground">Valor individual:</span>
                   <p className="font-medium">{formatCurrency(dep.valor)}</p>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-muted-foreground">Vigência:</span>
-                  <p className="font-medium">{servidor.inicioBeneficio}</p>
                 </div>
               </div>
               <div className={`mt-2 text-xs font-medium ${isSamePlanAsTitular ? 'text-green-700 bg-green-50' : 'text-blue-700 bg-blue-50'} p-2 rounded`}>
                 {isSamePlanAsTitular 
-                  ? "✓ Está atualmente no mesmo plano do titular" 
-                  : "✓ Está atualmente em plano diferente do titular"}
+                  ? "Está no mesmo plano do titular" 
+                  : "Está em plano diferente do titular"}
               </div>
             </div>
 
@@ -473,9 +475,9 @@ function StepDependentes({
               <div className="flex flex-col gap-2">
                 {[
                   { v: "manter", l: "Manter no plano atual" },
-                  { v: "migrar_titular", l: "Migrar para o novo plano do titular" },
-                  { v: "migrar_outro", l: "Migrar para outro plano diferente do titular" },
-                  { v: "remover", l: "Remover do benefício/plano" },
+                  { v: "migrar_titular", l: "Passar para o novo plano do titular" },
+                  { v: "migrar_outro", l: "Passar para outro plano (diferente do titular)" },
+                  { v: "remover", l: "Excluir dependente do benefício" },
                 ].map((o) => (
                   <label
                     key={o.v}
@@ -588,16 +590,16 @@ function StepDependentes({
             {/* Remover */}
             {currentData.action === "remover" && (
               <div className="space-y-3 border-t border-border pt-3">
-                <Field label={`Motivo da remoção *`} required>
+                <Field label={`Motivo da exclusão *`} required>
                   <textarea 
                     rows={3} 
                     className={inputCls} 
-                    placeholder="Descreva o motivo da remoção"
+                    placeholder="Descreva o motivo da exclusão do dependente"
                     value={currentData.motivoRemocao || ""}
                     onChange={(e) => updateDependent(dep.id, { motivoRemocao: e.target.value })}
                   />
                 </Field>
-                <Field label={`Data da remoção *`} required>
+                <Field label={`Data da exclusão *`} required>
                   <input 
                     type="date" 
                     className={inputCls}
@@ -767,9 +769,9 @@ function StepRevisao({
   const getActionText = (action: DependentAction) => {
     switch (action) {
       case "manter": return "Manter no plano atual";
-      case "migrar_titular": return "Migrar para o novo plano do titular";
-      case "migrar_outro": return "Migrar para outro plano diferente do titular";
-      case "remover": return "Remover do benefício/plano";
+      case "migrar_titular": return "Passar para o novo plano do titular";
+      case "migrar_outro": return "Passar para outro plano (diferente do titular)";
+      case "remover": return "Excluir dependente do benefício";
       default: return "";
     }
   };
@@ -931,11 +933,11 @@ function StepRevisao({
                   {data.action === "remover" && (
                     <>
                       <div className="col-span-2">
-                        <span className="text-muted-foreground">Motivo:</span>
+                        <span className="text-muted-foreground">Motivo da exclusão:</span>
                         <p className="font-medium">{data.motivoRemocao}</p>
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Data de remoção:</span>
+                        <span className="text-muted-foreground">Data da exclusão:</span>
                         <p className="font-medium">{data.dataRemocao}</p>
                       </div>
                     </>

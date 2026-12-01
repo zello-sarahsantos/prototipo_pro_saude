@@ -33,6 +33,7 @@ import { competenciaAtual, formatCompetencia } from "./mock-data";
 import {
   loadSolicitacoesRetroativas,
   saveSolicitacoesRetroativas,
+  type AprovacaoExcecaoGerencia,
   type CompetenciaRetroativa,
   type ComposicaoRegistroRetroativo,
   type DecisaoCompetencia,
@@ -142,12 +143,14 @@ export function calcularValorRessarcir(c: CompetenciaRetroativa): number | undef
   return Math.round((c.valorDevido! - c.valorPagoContracheque!) * 100) / 100;
 }
 
-export type EstadoCompetencia = "aguardando_analise" | "aprovado" | "negado" | "habilitado" | "desabilitado";
+export type EstadoCompetencia = "aguardando_analise" | "aprovado" | "negado" | "habilitado" | "desabilitado" | "aprovado_pelo_gerente";
 
 /** Estado atual = última decisão do domínio da origem. Individual sem decisão → `aguardando_analise`;
  *  associação sem decisão → `aguardando_analise` (nunca nasce habilitado; só uma ação explícita da GERDAB habilita). */
 export function getEstadoCompetencia(origem: OrigemRetroativo, c: CompetenciaRetroativa): EstadoCompetencia {
   const ultima = c.decisoes[c.decisoes.length - 1];
+  // Fase 1 — aprovação por exceção da Gerência prevalece sobre a decisão anterior (nunca apagada).
+  if (ultima && ultima.dominio === "excecao_gerencia") return "aprovado_pelo_gerente";
   if (origem === "individual") return ultima && ultima.dominio === "competencia_retroativa" ? ultima.decisao : "aguardando_analise";
   return ultima && ultima.dominio === "registro_planilha" ? ultima.decisao : "aguardando_analise";
 }
@@ -161,7 +164,10 @@ export function getEstadoCompetencia(origem: OrigemRetroativo, c: CompetenciaRet
  * lógica de sempre — o retroativo leve legado, para quem ainda tem registro lá).
  */
 export interface ResultadoRetroativoIndividual {
-  estado: "pendente" | "aprovado" | "negado";
+  /** `aprovado_excecao` (Fase 1): aprovado por exceção pela Gerência — relatório separado. */
+  estado: "pendente" | "aprovado" | "negado" | "aprovado_excecao";
+  /** Só quando `estado === "aprovado_excecao"`. */
+  excecao?: AprovacaoExcecaoGerencia;
   /** Auxílio efetivamente recebido no contracheque (Valor Pago) — quando já apurado. */
   valorPago?: number;
   /** Valor histórico devido (Valor Devido) — quando já validado. */
@@ -185,6 +191,10 @@ export function getResultadoRetroativoIndividual(cpfTitular: string, competencia
     const ultimaAtualizacaoEm = eventos[eventos.length - 1]?.dataHora;
     if (estado === "aprovado") {
       return { estado: "aprovado", valorPago: c.valorPagoContracheque, valorDevido: c.valorDevido, valorRessarcir: calcularValorRessarcir(c), ultimaAtualizacaoEm };
+    }
+    if (estado === "aprovado_pelo_gerente") {
+      const excecao = c.decisoes[c.decisoes.length - 1] as AprovacaoExcecaoGerencia;
+      return { estado: "aprovado_excecao", valorPago: c.valorPagoContracheque, valorDevido: c.valorDevido, valorRessarcir: calcularValorRessarcir(c), excecao, ultimaAtualizacaoEm };
     }
     if (estado === "negado") {
       const decisao = c.decisoes[c.decisoes.length - 1];
@@ -502,6 +512,89 @@ export function habilitarRegistroRetroativo(solicitacaoId: string, competencia: 
     const d: HabilitacaoRegistro = { ...novaAuditoria(responsavel, justificativa), dominio: "registro_planilha", decisao: "habilitado" };
     return { ...c, decisoes: anexarEvento(c.decisoes, d) };
   });
+}
+
+/**
+ * Fase 1 (reunião 24/11/2026) — **Aprovar por exceção** (exclusivo da Gerência), nas duas origens:
+ * vale para competência em análise, não autorizada ou não habilitada, sem exigir as pendências de
+ * apuração. Justificativa obrigatória (mínimo 3 palavras); registra nome, matrícula, data e hora.
+ * A competência sai da consolidação normal e entra no relatório "Aprovado pelo gerente".
+ */
+export function aprovarPorExcecaoRetroativo(
+  solicitacaoId: string,
+  competencia: string,
+  justificativa: string,
+  responsavel: string,
+  matricula: string,
+) {
+  if (justificativa.trim().split(/\s+/).filter(Boolean).length < 3) {
+    throw new Error("Justificativa obrigatória (mínimo 3 palavras) para aprovar por exceção.");
+  }
+  return alterarCompetencia(solicitacaoId, competencia, (s, c) => {
+    const estadoAnterior = getEstadoCompetencia(s.origem, c);
+    if (estadoAnterior === "aprovado_pelo_gerente") throw new Error("A competência já foi aprovada pelo gerente.");
+    const d: AprovacaoExcecaoGerencia = {
+      ...novaAuditoria(responsavel, justificativa),
+      dominio: "excecao_gerencia",
+      decisao: "aprovado_excecao",
+      matricula,
+      estadoAnterior,
+    };
+    return { ...c, decisoes: anexarEvento(c.decisoes, d) };
+  });
+}
+
+/** Competência aprovada por exceção pela Gerência — fora da consolidação normal (relatório separado). */
+export function estaAprovadaPorExcecao(origem: OrigemRetroativo, c: CompetenciaRetroativa): boolean {
+  return getEstadoCompetencia(origem, c) === "aprovado_pelo_gerente";
+}
+
+/** Linha do relatório separado "Aprovado pelo gerente" do Ressarcimento de meses anteriores. */
+export interface LinhaRetroativoExcecao {
+  solicitacaoId: string;
+  origem: OrigemRetroativo;
+  associacao?: string;
+  nomeTitular: string;
+  cpfTitular: string;
+  matriculaTitular?: string;
+  competencia: string;
+  valorPago?: number;
+  valorDevido?: number;
+  valorRessarcir?: number;
+  estadoAnterior: string;
+  gerente: string;
+  matriculaGerente: string;
+  dataHora: string;
+  justificativa?: string;
+}
+
+/** Fase 1 — competências aprovadas por exceção pela Gerência (fora da consolidação normal). */
+export function getRetroativosAprovadosPorExcecao(): LinhaRetroativoExcecao[] {
+  return loadSolicitacoesRetroativas().flatMap((s) =>
+    s.competencias.flatMap((c) => {
+      const ultima = c.decisoes[c.decisoes.length - 1];
+      if (!ultima || ultima.dominio !== "excecao_gerencia") return [];
+      return [
+        {
+          solicitacaoId: s.id,
+          origem: s.origem,
+          associacao: s.associacao,
+          nomeTitular: s.nomeTitular,
+          cpfTitular: s.cpfTitular,
+          matriculaTitular: getMatriculaPorCpf(s.cpfTitular),
+          competencia: c.competenciaReferencia,
+          valorPago: c.valorPagoContracheque,
+          valorDevido: c.valorDevidoValidado ? c.valorDevido : undefined,
+          valorRessarcir: calcularValorRessarcir(c),
+          estadoAnterior: ultima.estadoAnterior,
+          gerente: ultima.responsavel,
+          matriculaGerente: ultima.matricula,
+          dataHora: ultima.dataHora,
+          justificativa: ultima.justificativa,
+        },
+      ];
+    }),
+  );
 }
 
 /** Mantido por compatibilidade: reabilitar = habilitar novamente (mesma regra e guards). */

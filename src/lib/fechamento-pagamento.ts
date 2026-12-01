@@ -40,7 +40,12 @@ import {
   saveHistoricoFechamentos,
   type SnapshotFechamentoPagamento,
 } from "./prosaude-storage";
-import { getCamposDoBeneficiario, statusDoBeneficiarioNoDocumento } from "./comprovante-status";
+import {
+  getCamposDoBeneficiario,
+  getDecomposicaoValor,
+  getItensFinanceiros,
+  statusDoBeneficiarioNoDocumento,
+} from "./comprovante-status";
 import { getRegistrosAssociacaoAprovadosNaCompetencia, type RegistroAssociacaoConsolidado } from "./planilhas-associacao";
 import { getResultadoRetroativoIndividual, getSolicitacoesRetroativas } from "./ressarcimento-retroativo";
 import { getMatriculaPorCpf } from "./base-institucional";
@@ -50,7 +55,10 @@ import { competenciaEstaFechada, getCicloDeDestino, getDataReferencia, getFecham
  *  bloqueado por natureza) e as já fechadas para envio (candidatas reais a fechamento GERDAB). */
 export const competenciasParaFechamento = [...competenciasFechadas, competenciaAtual];
 
-export type ClassificacaoFechamento = "adimplente" | "inadimplente" | "requer_analise";
+/** `aprovado_gerencia` (Fase 1, reunião 24/11/2026): pagamentos aprovados por exceção pela Gerência
+ *  ("Aprovado pelo gerente") — ficam FORA do Fechamento normal (Adimplentes/Inadimplentes) e saem
+ *  em relatório separado, com total e exportação próprios. */
+export type ClassificacaoFechamento = "adimplente" | "inadimplente" | "requer_analise" | "aprovado_gerencia";
 
 /** Status que ainda não têm uma decisão final — vão para "Requer análise" (seção 2.4 do plano). */
 const statusRequerAnalise: StatusComprovante[] = [
@@ -63,6 +71,9 @@ const statusRequerAnalise: StatusComprovante[] = [
   "retroativo_aguardando_analista",
   "retroativo_aguardando_gerencia",
   "retroativo_devolvido",
+  // Fase 1 — leitura da IA em segundo plano: ainda depende do Servidor (conferência).
+  "em_leitura_ia",
+  "aguardando_conferencia",
 ];
 
 const statusAdimplente: StatusComprovante[] = ["aprovado", "aprovado_com_ressalva", "retroativo_aprovado"];
@@ -101,7 +112,14 @@ export interface IntegranteGrupoFechamento {
    *  inventado; a origem "associacao" sempre tem CPF por linha (modelo da planilha). */
   cpf?: string;
   parentesco: string;
+  /** Valor considerado do integrante. Origem "individual": valor ELEGÍVEL do comprovante (soma
+   *  dos itens reembolsáveis — Fase 1, ajuste pós-aprovação), nunca o bruto do documento. */
   valor: number;
+  /** Só informativo (origem "individual", quando há item não reembolsável no documento): valor
+   *  bruto do documento e a parte não reembolsável desconsiderada — mesma decomposição do Resumo
+   *  da Competência; nunca entram no total do grupo nem no valor a ressarcir. */
+  valorBruto?: number;
+  valorNaoReembolsavel?: number;
   /** Operadora do próprio integrante — origem "individual":
    *  `BeneficiarioPagamento.operadora` do respectivo beneficiário; origem "associacao":
    *  `ComposicaoAssociacaoIntegrante.operadora` (linha da planilha). Nunca assumida igual à do
@@ -162,6 +180,9 @@ export interface RegistroFechamento {
    *  origem sobre o mesmo `RegistroFechamento[]` único. */
   origem: OrigemComprovacao;
   origemAssociacao?: OrigemAssociacaoDetalhe;
+  /** Só presente quando `classificacao === 'aprovado_gerencia'` — registro da aprovação por
+   *  exceção (nome e matrícula do gerente, data/hora, justificativa e situação anterior). */
+  excecaoGerencia?: { gerente: string; matricula?: string; data: string; justificativa?: string; statusAnterior?: StatusComprovante };
 }
 
 /**
@@ -189,6 +210,26 @@ function operadoraTitularAssociacao(r: RegistroAssociacaoConsolidado): string | 
   return r.composicao.find((c) => c.vinculo === "Titular")?.operadora ?? r.composicao[0]?.operadora;
 }
 
+/**
+ * Fase 1 (ajuste pós-aprovação, 01/12/2026) — valor do integrante no Fechamento = valor ELEGÍVEL
+ * (itens reembolsáveis), com bruto e não reembolsável só como informação. Sem itens financeiros
+ * identificados (ex.: registro antigo), cai no campo `valor` extraído, como antes.
+ */
+function valorDoIntegrante(
+  comprovante: Comprovante,
+  beneficiario: BeneficiarioPagamento,
+): { valor: number; valorBruto?: number; valorNaoReembolsavel?: number } | undefined {
+  const itens = getItensFinanceiros(comprovante, beneficiario);
+  if (itens.length > 0) {
+    const d = getDecomposicaoValor(itens);
+    return d.valorNaoReembolsavel > 0
+      ? { valor: d.valorElegivel, valorBruto: d.valorTotal, valorNaoReembolsavel: d.valorNaoReembolsavel }
+      : { valor: d.valorElegivel };
+  }
+  const bruto = ultimoValor(comprovante, beneficiario.id);
+  return bruto === undefined ? undefined : { valor: bruto };
+}
+
 function ultimoValor(comprovante: Comprovante, beneficiarioId: string): number | undefined {
   const campo = getCamposDoBeneficiario(comprovante, beneficiarioId).find(
     (c) => c.chave === "valor" && c.valor.trim() !== "",
@@ -208,7 +249,7 @@ function ultimaAcao(comprovante: Comprovante, beneficiarioId?: string) {
 
 type ClassificacaoDetalhe = Pick<
   RegistroFechamento,
-  "classificacao" | "comprovanteId" | "valor" | "situacao" | "motivo" | "statusComprovante" | "ultimaAcaoEm" | "composicaoGrupo" | "valorRessarcirPrecalculado"
+  "classificacao" | "comprovanteId" | "valor" | "situacao" | "motivo" | "statusComprovante" | "ultimaAcaoEm" | "composicaoGrupo" | "valorRessarcirPrecalculado" | "excecaoGerencia"
 >;
 
 /**
@@ -260,6 +301,25 @@ function classificarTitularNaCompetencia(
         statusComprovante: "retroativo_recusado",
         ultimaAcaoEm: retroativoNovo.ultimaAtualizacaoEm,
         composicaoGrupo,
+      };
+    }
+    // Fase 1 — aprovado por exceção pela Gerência: relatório separado, fora do Fechamento normal.
+    if (retroativoNovo.estado === "aprovado_excecao") {
+      return {
+        classificacao: "aprovado_gerencia",
+        valor: retroativoNovo.valorPago ?? titular.valorCadastrado,
+        statusComprovante: "aprovado_pelo_gerente",
+        ultimaAcaoEm: retroativoNovo.ultimaAtualizacaoEm,
+        valorRessarcirPrecalculado: retroativoNovo.valorRessarcir ?? 0,
+        composicaoGrupo,
+        excecaoGerencia: retroativoNovo.excecao
+          ? {
+              gerente: retroativoNovo.excecao.responsavel,
+              matricula: retroativoNovo.excecao.matricula,
+              data: retroativoNovo.excecao.dataHora,
+              justificativa: retroativoNovo.excecao.justificativa,
+            }
+          : undefined,
       };
     }
     // aprovado: "resolvido" no Histórico mesmo quando Pago = Devido (Ressarcir = 0) — só não entra na
@@ -315,6 +375,10 @@ function classificarTitularNaCompetencia(
   const algumRequerAnalise = statusPorBeneficiario.find((s) => statusRequerAnalise.includes(s.status));
   const algumInadimplente = statusPorBeneficiario.find((s) => statusInadimplente.includes(s.status));
   const todosAdimplentes = statusPorBeneficiario.every((s) => statusAdimplente.includes(s.status));
+  const algumAprovadoGerencia = statusPorBeneficiario.find((s) => s.status === "aprovado_pelo_gerente");
+  const todosAprovadosOuExcecao = statusPorBeneficiario.every(
+    (s) => statusAdimplente.includes(s.status) || s.status === "aprovado_pelo_gerente",
+  );
 
   // Composição do grupo — um integrante por linha, valor extraído do comprovante quando
   // disponível, com o mesmo fallback (`valorCadastrado`) já usado antes só na soma. O total do
@@ -322,8 +386,17 @@ function classificarTitularNaCompetencia(
   // divergir entre a tela e o drill-down.
   const composicaoGrupo: IntegranteGrupoFechamento[] = grupo.map((b) => {
     const entrada = statusPorBeneficiario.find((s) => s.beneficiarioId === b.id);
-    const valorIndividual = entrada ? ultimoValor(entrada.comprovante, b.id) ?? b.valorCadastrado : b.valorCadastrado;
-    return { beneficiarioId: b.id, nome: b.nome, cpf: b.cpf, parentesco: b.parentesco, valor: valorIndividual, operadora: b.operadora };
+    const apurado = entrada ? valorDoIntegrante(entrada.comprovante, b) : undefined;
+    return {
+      beneficiarioId: b.id,
+      nome: b.nome,
+      cpf: b.cpf,
+      parentesco: b.parentesco,
+      valor: apurado?.valor ?? b.valorCadastrado,
+      valorBruto: apurado?.valorBruto,
+      valorNaoReembolsavel: apurado?.valorNaoReembolsavel,
+      operadora: b.operadora,
+    };
   });
   const valorTotal = composicaoGrupo.reduce((soma, i) => soma + i.valor, 0);
 
@@ -350,6 +423,31 @@ function classificarTitularNaCompetencia(
       situacao: "Suspender",
       motivo: acao?.motivo ?? "Documento recusado na análise.",
       composicaoGrupo,
+    };
+  }
+
+  // Fase 1 — aprovação por exceção da Gerência: fora do Fechamento normal, relatório separado.
+  if (algumAprovadoGerencia && todosAprovadosOuExcecao) {
+    const ref = algumAprovadoGerencia;
+    const excecao = [...ref.comprovante.aprovacoes]
+      .reverse()
+      .find((a) => a.acao === "aprovado_por_excecao" && (!a.beneficiarioId || a.beneficiarioId === ref.beneficiarioId));
+    return {
+      classificacao: "aprovado_gerencia",
+      comprovanteId: ref.comprovante.id,
+      valor: valorTotal || titular.valorCadastrado,
+      statusComprovante: "aprovado_pelo_gerente",
+      ultimaAcaoEm: excecao?.data,
+      composicaoGrupo,
+      excecaoGerencia: excecao
+        ? {
+            gerente: excecao.aprovadoPor,
+            matricula: excecao.matricula,
+            data: excecao.data,
+            justificativa: excecao.comentario,
+            statusAnterior: excecao.statusAnterior,
+          }
+        : undefined,
     };
   }
 
@@ -463,6 +561,9 @@ export interface ResumoFechamento {
   inadimplentes: number;
   requerAnalise: number;
   valorTotalAdimplentes: number;
+  /** Fase 1 — aprovados por exceção pela Gerência (fora do Fechamento normal). */
+  aprovadosGerencia: number;
+  valorTotalAprovadosGerencia: number;
 }
 
 export function getResumoFechamento(competencia: string): ResumoFechamento {
@@ -475,6 +576,10 @@ export function getResumoFechamento(competencia: string): ResumoFechamento {
     requerAnalise: registros.filter((r) => r.classificacao === "requer_analise").length,
     valorTotalAdimplentes: registros
       .filter((r) => r.classificacao === "adimplente")
+      .reduce((soma, r) => soma + r.valor, 0),
+    aprovadosGerencia: registros.filter((r) => r.classificacao === "aprovado_gerencia").length,
+    valorTotalAprovadosGerencia: registros
+      .filter((r) => r.classificacao === "aprovado_gerencia")
       .reduce((soma, r) => soma + r.valor, 0),
   };
 }
@@ -553,7 +658,8 @@ export function getStatusFechamentoAutomatico(
 /** Registros da competência já decididos (Adimplente ou Inadimplente) — os únicos aptos para o
  *  relatório oficial do NURFI. "Requer análise" fica de fora até ser resolvido. */
 function getRegistrosAptosParaNurfi(competencia: string): RegistroFechamento[] {
-  return getRegistrosFechamento(competencia).filter((r) => r.classificacao !== "requer_analise");
+  // Fase 1 — "Aprovado pelo gerente" fica fora do relatório normal (sai em relatório separado).
+  return getRegistrosFechamento(competencia).filter((r) => r.classificacao === "adimplente" || r.classificacao === "inadimplente");
 }
 
 /** Todos os relatórios (snapshots) já gerados para a competência informada (ou todos, se omitida),

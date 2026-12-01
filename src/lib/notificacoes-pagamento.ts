@@ -23,6 +23,7 @@ const statusNotificaveis: Partial<Record<StatusComprovante, (nome: string) => st
   retroativo_aguardando_aprovacao: (nome) => `Retroativo de ${nome} está aguardando aprovação.`,
   retroativo_aprovado: (nome) => `Retroativo de ${nome} foi aprovado.`,
   retroativo_recusado: (nome) => `Retroativo de ${nome} foi recusado.`,
+  aprovado_pelo_gerente: (nome) => `Comprovante de ${nome} foi aprovado pela Gerência.`,
 };
 
 /**
@@ -72,5 +73,19 @@ export function getNotificacoesPagamento(): NotificacaoPagamento[] {
     .filter((n) => solicitacoesDoTitular.has(n.solicitacaoId))
     .map((n) => ({ id: n.id, mensagem: n.mensagem, href: "/servidor/pagamentos" }));
 
-  return [...notificacoesRetroativo, ...notificacoesPendentes, ...notificacoesComplementar, ...notificacoesStatus];
+  // Fase 1 (reunião 24/11/2026) — conferência pendente após a leitura da IA em segundo plano: 1 aviso
+  // por comprovante, com link direto para a conferência, qualquer que seja a competência de destino.
+  // (O e-mail equivalente é simulado; o envio real entra com o serviço de e-mail das Fases 3/4.)
+  const notificacoesConferencia = comprovantes
+    .filter((c) => c.status === "aguardando_conferencia")
+    .map((c) => {
+      const nomes = c.beneficiarioIds.map((id) => beneficiariosPagamento.find((b) => b.id === id)?.nome ?? id).join(", ");
+      return {
+        id: `conferencia-${c.id}`,
+        mensagem: `A leitura do comprovante de ${nomes} foi concluída. Confira os dados e confirme o envio.`,
+        href: `/servidor/pagamentos/conferir/${c.id}`,
+      };
+    });
+
+  return [...notificacoesConferencia, ...notificacoesRetroativo, ...notificacoesPendentes, ...notificacoesComplementar, ...notificacoesStatus];
 }

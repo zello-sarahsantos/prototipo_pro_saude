@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AlertTriangle, CheckCircle2, RotateCcw, Ban } from "lucide-react";
 import {
   Dialog,
@@ -7,7 +8,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { formatCurrency } from "@/lib/mock-data";
+import { formatCurrency, gerenteMatriculaReferencia, gerenteReferencia } from "@/lib/mock-data";
+import { temPeloMenosNPalavras } from "@/lib/validation-pagamento";
 
 /**
  * Ação do Analista/Gerência ao tentar aprovar um comprovante com valor **cadastral**
@@ -20,6 +22,10 @@ import { formatCurrency } from "@/lib/mock-data";
  * (`atualizarValorCadastradoBeneficiario`) e aprova o comprovante; "Solicitar correção" e
  * "Recusar" reabrem os fluxos padrão já existentes (mesma textarea/confirmação usada para
  * qualquer outro comprovante), sem duplicar UI.
+ *
+ * Fase 1 (reunião 24/11/2026): "Aprovar e atualizar valor cadastral" é exclusivo da Gerência e
+ * exige justificativa própria (mínimo 3 palavras); para o Analista aparece desabilitado com
+ * "Disponível apenas para a Gerência". Solicitar correção e Recusar seguem para os dois perfis.
  */
 export function DivergenciaAprovacaoModal({
   open,
@@ -27,6 +33,7 @@ export function DivergenciaAprovacaoModal({
   valorExtraido,
   valorCadastrado,
   justificativaServidor,
+  podeAtualizarCadastro,
   onAprovarEAtualizar,
   onSolicitarCorrecao,
   onRecusar,
@@ -39,12 +46,16 @@ export function DivergenciaAprovacaoModal({
   /** Justificativa que o próprio Servidor já escreveu no envio (Etapa 5) — dá contexto para a
    *  decisão da GERDAB, sem confundir com nenhuma justificativa que o Analista/Gerência escreva. */
   justificativaServidor?: string;
-  onAprovarEAtualizar: () => void;
+  /** `true` só para a Gerência. */
+  podeAtualizarCadastro: boolean;
+  onAprovarEAtualizar: (justificativaGerencia: string) => void;
   onSolicitarCorrecao: () => void;
   onRecusar: () => void;
   onCancel: () => void;
 }) {
   const diferenca = valorExtraido - valorCadastrado;
+  const [justificativa, setJustificativa] = useState("");
+  const justificativaValida = temPeloMenosNPalavras(justificativa);
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onCancel()}>
@@ -85,13 +96,37 @@ export function DivergenciaAprovacaoModal({
           </div>
         )}
 
+        {podeAtualizarCadastro && (
+          <div className="space-y-1">
+            <label className="block text-xs font-medium">
+              Justificativa da Gerência para atualizar o valor cadastral <span className="text-destructive">*</span>
+            </label>
+            <textarea
+              value={justificativa}
+              onChange={(e) => setJustificativa(e.target.value)}
+              rows={2}
+              placeholder="Mínimo 3 palavras"
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Será registrado: {gerenteReferencia} (matrícula {gerenteMatriculaReferencia}), data e hora, valor anterior e
+              novo valor.
+            </p>
+          </div>
+        )}
+
         <DialogFooter className="flex-col gap-2 sm:flex-col sm:space-x-0">
           <button
-            onClick={onAprovarEAtualizar}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-success px-4 py-2 text-sm font-medium text-success-foreground hover:opacity-90"
+            onClick={() => onAprovarEAtualizar(justificativa.trim())}
+            disabled={!podeAtualizarCadastro || !justificativaValida}
+            title={!podeAtualizarCadastro ? "Disponível apenas para a Gerência" : undefined}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-success px-4 py-2 text-sm font-medium text-success-foreground hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <CheckCircle2 className="h-4 w-4" /> Aprovar e atualizar valor cadastral
           </button>
+          {!podeAtualizarCadastro && (
+            <p className="text-xs text-muted-foreground text-center">Disponível apenas para a Gerência.</p>
+          )}
           <div className="flex gap-2 w-full">
             <button
               onClick={onSolicitarCorrecao}

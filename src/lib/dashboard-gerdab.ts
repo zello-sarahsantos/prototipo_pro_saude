@@ -78,7 +78,7 @@ export type SituacaoComprovantes = "aguardando" | "validados" | "devolvidos";
 
 const STATUS_POR_SITUACAO: Record<SituacaoComprovantes, StatusComprovante[]> = {
   aguardando: ["em_analise", "retroativo_aguardando_aprovacao", "retroativo_aguardando_analista", "retroativo_aguardando_gerencia"],
-  validados: ["aprovado", "aprovado_com_ressalva", "retroativo_aprovado"],
+  validados: ["aprovado", "aprovado_com_ressalva", "retroativo_aprovado", "aprovado_pelo_gerente"],
   devolvidos: ["correcao_solicitada", "recusado", "retroativo_recusado", "retroativo_devolvido"],
 };
 

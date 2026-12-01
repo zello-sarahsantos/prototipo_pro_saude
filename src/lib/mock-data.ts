@@ -96,6 +96,9 @@ export type Dependente = {
   idade: number;
   cpf: string;
   plano: string;
+  /** Operadora do plano do próprio dependente. Ausente quando ele está no mesmo plano do
+   *  titular — nesse caso a operadora exibida é a do titular (Fase 1, reunião 24/11/2026). */
+  operadora?: string;
   valor: number;
   status: StatusKey;
   alerta?: string;
@@ -170,6 +173,25 @@ export type Requerimento = {
   checklist: string[];
 };
 
+/**
+ * Checklist de aprovação da Mudança de Plano — itens efetivamente conferidos pela GERDAB
+ * (reunião de 24/11/2026). Sem itens sem base (ex.: "Período de carência", "Vigência dentro da
+ * competência") e sem consequências da aprovação (ex.: "Processo SEI reaberto").
+ */
+export const CHECKLIST_MUDANCA_PLANO = [
+  "Plano anterior informado",
+  "Novo contrato ou proposta anexado",
+  "Declaração anexada",
+  "Vigência informada",
+  "Dados dos dependentes conferidos",
+];
+
+/** Checklist exibido na aprovação — por tipo quando há lista padronizada, senão o do registro. */
+export function checklistPorTipo(r: Pick<Requerimento, "tipo" | "checklist">): string[] {
+  if (r.tipo === "Mudança de Plano") return CHECKLIST_MUDANCA_PLANO;
+  return r.checklist;
+}
+
 export const requerimentos: Requerimento[] = [
   {
     id: "r100",
@@ -209,7 +231,7 @@ export const requerimentos: Requerimento[] = [
     ],
   },
   { id: "r1", numero: "REQ-2026-0047", tipo: "Inclusão de Dependente", servidor: "João da Silva", matricula: "12345", detalhe: "Enteado(a), 23 anos — exige IRPF e atenção ao limite de idade", abertoEm: "02/05/2026", status: "pendente", documentos: ["certidao_nascimento.pdf", "irpf_dependente.pdf", "declaracao_plano.pdf"], checklist: ["Parentesco comprovado", "IRPF anexado para enteado", "Valor individual informado", "Dependente consta no contrato/plano"] },
-  { id: "r2", numero: "REQ-2026-0046", tipo: "Mudança de Plano", servidor: "Maria Oliveira", matricula: "23456", detalhe: "Exclusão do plano anterior + inclusão do novo plano SulAmérica", abertoEm: "02/05/2026", status: "analise", documentos: ["requerimento_exclusao.pdf", "requerimento_inclusao.pdf", "contrato_novo_plano.pdf"], checklist: ["Processo SEI do auxílio reaberto", "Plano anterior informado", "Novo contrato/declaração anexado", "Vigência dentro da competência"] },
+  { id: "r2", numero: "REQ-2026-0046", tipo: "Mudança de Plano", servidor: "Maria Oliveira", matricula: "23456", detalhe: "Exclusão do plano anterior + inclusão do novo plano SulAmérica", abertoEm: "02/05/2026", status: "analise", documentos: ["requerimento_exclusao.pdf", "requerimento_inclusao.pdf", "contrato_novo_plano.pdf"], checklist: CHECKLIST_MUDANCA_PLANO },
   { id: "r3", numero: "REQ-2026-0045", tipo: "Exclusão", servidor: "Carlos Pereira", matricula: "34567", detalhe: "Exclusão do titular — encerra grupo familiar", abertoEm: "01/05/2026", status: "aprovado", documentos: ["requerimento_exclusao.pdf"], checklist: ["Opção de exclusão do titular marcada", "Data de exclusão informada", "Motivo registrado"] },
   { id: "r4", numero: "REQ-2026-0044", tipo: "Alteração de Valor", servidor: "Fernanda Lima", matricula: "45678", detalhe: "Reajuste anual de R$ 1.850,00 para R$ 2.120,00 — documentação pendente", abertoEm: "30/04/2026", status: "rejeitado", documentos: ["boleto.pdf"], checklist: ["Justificativa de alteração de valor", "Documento da operadora", "Validação GERDAB"] },
 ];
@@ -379,7 +401,16 @@ export type StatusComprovante =
   | 'retroativo_aguardando_gerencia'
   | 'retroativo_devolvido'
   | 'retroativo_aprovado'
-  | 'retroativo_recusado';
+  | 'retroativo_recusado'
+  /** Fase 1 (reunião 24/11/2026) — leitura da IA em segundo plano: o comprovante foi enviado e
+   *  está sendo lido. O Servidor vê "Em análise"; ainda não está na fila da GERDAB. */
+  | 'em_leitura_ia'
+  /** Leitura concluída — o Servidor precisa conferir os dados e confirmar o envio. Continua
+   *  pendência do Servidor; só vai à GERDAB após a confirmação (vira `em_analise`). */
+  | 'aguardando_conferencia'
+  /** Aprovação por exceção pela Gerência (pagamento recusado, bloqueado ou com correção
+   *  solicitada). Fica fora do Fechamento normal e sai em relatório separado. */
+  | 'aprovado_pelo_gerente';
 
 export interface CampoExtraido {
   chave:
@@ -406,14 +437,41 @@ export interface CampoExtraido {
  * e Gerência (ver `getElegibilidade`/`getSituacaoNaoReembolsavel`, `comprovante-status.ts`).
  * No protótipo a detecção é por nome de arquivo; no sistema real seria pelo conteúdo do documento.
  */
-export type SituacaoNaoReembolsavel = 'odontologico' | 'multa' | 'taxa_administrativa' | 'juros';
+export type SituacaoNaoReembolsavel =
+  | 'odontologico'
+  | 'multa'
+  | 'taxa_administrativa'
+  | 'juros'
+  | 'iof'
+  | 'desconto_per_capita'
+  | 'taxa_5_titular'
+  | 'taxa_associativa';
 
-export const situacaoNaoReembolsavelLabels: Record<SituacaoNaoReembolsavel, string> = {
-  odontologico: 'Assistência odontológica',
-  multa: 'Multa',
-  taxa_administrativa: 'Taxa administrativa',
-  juros: 'Juros/encargos',
+/**
+ * Catálogo ÚNICO das exceções de boleto (itens não reembolsáveis) reconhecidas pela análise da
+ * IA — rótulo, palavras-chave do mock (nome do arquivo) e valor ilustrativo. Fase 1 (reunião
+ * 24/11/2026) acrescentou IOF, desconto per capita, taxa de R$ 5,00 embutida no valor do titular
+ * e taxas associativas. A GERDAB ainda vai enviar a pauta completa: para ampliar, basta
+ * acrescentar uma entrada aqui (e o valor ao union acima) — rótulos, detecção e valores derivam
+ * deste catálogo.
+ */
+export const EXCECOES_NAO_REEMBOLSAVEIS: Record<
+  SituacaoNaoReembolsavel,
+  { rotulo: string; palavrasChave: string[]; valorMock: number }
+> = {
+  odontologico: { rotulo: 'Assistência odontológica', palavrasChave: ['odontologico', 'odontológico', 'odonto'], valorMock: 46.33 },
+  multa: { rotulo: 'Multa', palavrasChave: ['multa'], valorMock: 20.0 },
+  taxa_administrativa: { rotulo: 'Taxa administrativa', palavrasChave: ['taxa_administrativa', 'taxa-administrativa', 'taxaadm'], valorMock: 15.9 },
+  juros: { rotulo: 'Juros/encargos', palavrasChave: ['juros'], valorMock: 10.0 },
+  iof: { rotulo: 'IOF', palavrasChave: ['iof'], valorMock: 3.2 },
+  desconto_per_capita: { rotulo: 'Desconto per capita', palavrasChave: ['per_capita', 'per-capita', 'percapita'], valorMock: 12.5 },
+  taxa_5_titular: { rotulo: 'Taxa de R$ 5,00 embutida no valor do titular', palavrasChave: ['taxa5', 'taxa_5'], valorMock: 5.0 },
+  taxa_associativa: { rotulo: 'Taxa associativa embutida no boleto', palavrasChave: ['taxa_associativa', 'taxa-associativa'], valorMock: 18.0 },
 };
+
+export const situacaoNaoReembolsavelLabels: Record<SituacaoNaoReembolsavel, string> = Object.fromEntries(
+  Object.entries(EXCECOES_NAO_REEMBOLSAVEIS).map(([k, v]) => [k, v.rotulo]),
+) as Record<SituacaoNaoReembolsavel, string>;
 
 /**
  * Um item financeiro (linha) identificado dentro de um documento — a elegibilidade ao Pró-Saúde
@@ -431,12 +489,9 @@ export interface ItemFinanceiro {
 
 /** Valores fixos ilustrativos para os itens não reembolsáveis do mock — não é um cálculo real
  *  (ex: não é percentual do valor cadastrado), é só um valor determinístico para o protótipo. */
-export const valorMockItemNaoReembolsavel: Record<SituacaoNaoReembolsavel, number> = {
-  odontologico: 46.33,
-  taxa_administrativa: 15.90,
-  multa: 20.00,
-  juros: 10.00,
-};
+export const valorMockItemNaoReembolsavel: Record<SituacaoNaoReembolsavel, number> = Object.fromEntries(
+  Object.entries(EXCECOES_NAO_REEMBOLSAVEIS).map(([k, v]) => [k, v.valorMock]),
+) as Record<SituacaoNaoReembolsavel, number>;
 
 /** Tipos documentais que um arquivo anexado pode representar — um mesmo arquivo pode
  *  conter mais de um (ex: fatura técnica que já inclui o comprovante de pagamento). */
@@ -518,8 +573,15 @@ export interface AcaoComprovante {
     | 'devolvido_analista'
     | 'documento_complementar_solicitado'
     | 'requerimento_solicitado'
-    | 'valor_cadastral_atualizado';
+    | 'valor_cadastral_atualizado'
+    /** Fase 1 (24/11/2026) — exclusivas da Gerência. */
+    | 'aprovado_por_excecao'
+    | 'campos_corrigidos_gerdab'
+    /** Servidor confirmou a conferência após a leitura da IA em segundo plano. */
+    | 'conferencia_confirmada';
   aprovadoPor: string;
+  /** Matrícula de quem decidiu — obrigatória nas ações exclusivas da Gerência. */
+  matricula?: string;
   data: string;
   motivo?: string;
   comentario?: string;
@@ -530,6 +592,10 @@ export interface AcaoComprovante {
    *  divergência cadastral (ver seção 3.25, docs/MODULO_PAGAMENTO.md). */
   valorAnterior?: number;
   valorNovo?: number;
+  /** Presente só em `acao: 'campos_corrigidos_gerdab'` — campos alterados pela Gerência. */
+  camposAlterados?: { chave: CampoExtraido['chave']; antes: string; depois: string }[];
+  /** Status anterior à aprovação por exceção (ex.: 'recusado'), para o relatório separado. */
+  statusAnterior?: StatusComprovante;
 }
 
 /** Pedido do Analista/Gerência por um documento adicional (não uma correção do documento
@@ -601,6 +667,9 @@ export interface Comprovante {
   solicitacaoRequerimento?: SolicitacaoRequerimento;
   aprovacoes: AcaoComprovante[];
   dataEnvio: string;
+  /** Fase 1 — leitura da IA em segundo plano: ISO de quando a leitura simulada termina
+   *  (`em_leitura_ia` → `aguardando_conferencia`, ver `resolverLeiturasConcluidas`). */
+  leituraConcluiEm?: string;
 }
 
 export const statusComprovanteLabels: Record<StatusComprovante, string> = {
@@ -621,6 +690,9 @@ export const statusComprovanteLabels: Record<StatusComprovante, string> = {
   'retroativo_devolvido': 'Retroativo — Devolvido (legado)',
   'retroativo_aprovado': 'Retroativo Aprovado',
   'retroativo_recusado': 'Retroativo Recusado',
+  'em_leitura_ia': 'Em Análise',
+  'aguardando_conferencia': 'Aguardando sua Conferência',
+  'aprovado_pelo_gerente': 'Aprovado pelo Gerente',
 };
 
 export const statusComprovanteCore: Record<StatusComprovante, { bg: string; fg: string }> = {
@@ -638,6 +710,9 @@ export const statusComprovanteCore: Record<StatusComprovante, { bg: string; fg: 
   'retroativo_devolvido': { bg: '#ede9fe', fg: '#6d28d9' },
   'retroativo_aprovado': { bg: '#dcfce7', fg: '#166534' },
   'retroativo_recusado': { bg: '#fee2e2', fg: '#dc2626' },
+  'em_leitura_ia': { bg: '#fef3c7', fg: '#b45309' },
+  'aguardando_conferencia': { bg: '#dbeafe', fg: '#1d4ed8' },
+  'aprovado_pelo_gerente': { bg: '#e0f2fe', fg: '#075985' },
 };
 
 /**
@@ -687,6 +762,9 @@ export const beneficiariosPagamento: BeneficiarioPagamento[] = [
 
 export const analistaReferencia = "Sarah Santos";
 export const gerenteReferencia = "Francisco";
+/** Matrícula ilustrativa do gerente de referência (dados demonstrativos) — registrada nas ações
+ *  exclusivas da Gerência (aprovação por exceção, correção de valores). */
+export const gerenteMatriculaReferencia = "70010";
 
 export const competenciaAtual = "2026-07";
 export const competenciaRetroativa = "2026-05";

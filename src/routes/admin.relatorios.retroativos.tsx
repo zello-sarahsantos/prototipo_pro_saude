@@ -8,6 +8,14 @@ import { analistaReferencia, formatCompetencia, formatCurrency, gerenteReferenci
 import { garantirMassaDemonstracaoRetroativos } from "@/lib/massa-demonstracao";
 import { montarSpecConsolidacao } from "@/lib/consolidacao-export";
 import { chaveLinhaConsolidacao, consolidarCiclo, getCicloOperacional, getSituacaoConsolidacao } from "@/lib/retroativo-fluxo";
+import { getRetroativosAprovadosPorExcecao, type LinhaRetroativoExcecao } from "@/lib/ressarcimento-retroativo";
+import type { RelatorioExportSpec } from "@/lib/relatorio-export";
+
+const ROTULO_ESTADO_ANTERIOR: Record<string, string> = {
+  aguardando_analise: "Em análise",
+  negado: "Não autorizada",
+  desabilitado: "Não habilitada",
+};
 
 export const Route = createFileRoute("/admin/relatorios/retroativos")({
   component: Consolidacao,
@@ -57,6 +65,29 @@ function Consolidacao() {
   }, []);
 
   const situacao = useMemo(() => getSituacaoConsolidacao(), [versao]);
+  // Fase 1 (reunião 24/11/2026) — relatório separado das competências aprovadas por exceção pela
+  // Gerência; visível e exportável para Analista e Gerência.
+  const excecoes = useMemo(() => getRetroativosAprovadosPorExcecao(), [versao]);
+  const specExcecoes: RelatorioExportSpec<LinhaRetroativoExcecao> = {
+    titulo: "Ressarcimento de meses anteriores — aprovados pela Gerência (exceção)",
+    origem: "Ressarcimento de meses anteriores",
+    filtrosAplicados: ["Situação: Aprovado pelo gerente"],
+    colunas: [
+      { header: "Matrícula", valor: (l) => l.matriculaTitular ?? "—", tipo: "texto" },
+      { header: "Titular", valor: (l) => l.nomeTitular, tipo: "texto", width: 24 },
+      { header: "Origem", valor: (l) => (l.origem === "individual" ? "Servidor" : (l.associacao ?? "Associação")), tipo: "texto" },
+      { header: "Competência", valor: (l) => formatCompetencia(l.competencia), tipo: "texto" },
+      { header: "Valor Pago", valor: (l) => (l.valorPago === undefined ? "—" : formatCurrency(l.valorPago)), tipo: "texto" },
+      { header: "Valor Devido", valor: (l) => (l.valorDevido === undefined ? "—" : formatCurrency(l.valorDevido)), tipo: "texto" },
+      { header: "Situação anterior", valor: (l) => ROTULO_ESTADO_ANTERIOR[l.estadoAnterior] ?? l.estadoAnterior, tipo: "texto" },
+      { header: "Gerente", valor: (l) => l.gerente, tipo: "texto" },
+      { header: "Matrícula do gerente", valor: (l) => l.matriculaGerente, tipo: "texto" },
+      { header: "Data/hora", valor: (l) => new Date(l.dataHora).toLocaleString("pt-BR"), tipo: "texto" },
+      { header: "Justificativa", valor: (l) => l.justificativa ?? "—", tipo: "texto", width: 34 },
+    ],
+    linhas: excecoes,
+    nomeArquivoBase: "pro-saude_ressarcimento_meses_anteriores_aprovados_pela_gerencia",
+  };
   const todas = situacao.aptas;
   const doGrupo = todas.filter((l) => l.grupo === aba);
   const meses = [...new Set(doGrupo.map((l) => l.mesAnoPagamento))].sort();
@@ -240,6 +271,56 @@ function Consolidacao() {
         Competências em análise, aguardando complementação, com complementação recebida ainda não analisada, com apuração incompleta ou não habilitadas
         não entram e permanecem na fila{situacao.pendentesNaFila > 0 ? ` (${situacao.pendentesNaFila} agora)` : ""}; nenhuma pendência bloqueia o relatório das demais. Sem valor adicional a pagar (Pago = Devido) não constam.
       </p>
+
+      <section className="space-y-2" aria-labelledby="titulo-excecoes">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="titulo-excecoes" className="text-base font-semibold">Aprovado pelo gerente (relatório separado)</h2>
+          <ExportarRelatorio spec={specExcecoes} />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Competências aprovadas por exceção pela Gerência — não entram na Consolidação acima nem no relatório normal
+          para o NURFI.
+        </p>
+        <div className="bg-card rounded-xl border border-border overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-xs text-muted-foreground">
+              <tr>
+                <th className="text-left px-4 py-2">Titular</th>
+                <th className="text-left px-4 py-2">Competência</th>
+                <th className="text-left px-4 py-2">Situação anterior</th>
+                <th className="text-left px-4 py-2">Aprovado por</th>
+                <th className="text-left px-4 py-2">Data/hora</th>
+                <th className="text-left px-4 py-2">Justificativa</th>
+              </tr>
+            </thead>
+            <tbody>
+              {excecoes.map((l) => (
+                <tr key={`${l.solicitacaoId}-${l.competencia}`} className="border-t border-border align-top">
+                  <td className="px-4 py-2 font-medium">
+                    {l.nomeTitular}
+                    {l.matriculaTitular && <span className="block text-xs text-muted-foreground">Matrícula {l.matriculaTitular}</span>}
+                  </td>
+                  <td className="px-4 py-2">{formatCompetencia(l.competencia)}</td>
+                  <td className="px-4 py-2">{ROTULO_ESTADO_ANTERIOR[l.estadoAnterior] ?? l.estadoAnterior}</td>
+                  <td className="px-4 py-2">
+                    {l.gerente}
+                    <span className="block text-xs text-muted-foreground">Matrícula {l.matriculaGerente}</span>
+                  </td>
+                  <td className="px-4 py-2">{new Date(l.dataHora).toLocaleString("pt-BR")}</td>
+                  <td className="px-4 py-2 max-w-[260px]">{l.justificativa ?? "—"}</td>
+                </tr>
+              ))}
+              {excecoes.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-center text-muted-foreground">
+                    Nenhuma competência aprovada pelo gerente.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {confirmando && (
         <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmacao">

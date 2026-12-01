@@ -82,7 +82,10 @@ function UploadPlanilha() {
   const atencao = dadosSimulados.filter(d => d.status === "atenção").length;
   const naoElegiveis = dadosSimulados.filter(d => d.status === "não_elegível").length;
   const registrosComPendencia = totalRegistros - validos;
-  const podeEnviar = registrosComPendencia === 0;
+  // Fase 1 (reunião 24/11/2026): registro "Com atenção" segue para a análise da GERDAB (o Analista ou
+  // a Gerência decide); só "Não elegível" bloqueia o envio. Substitui a regra anterior (HU01 RN002:
+  // envio só com 100% dos registros válidos).
+  const podeEnviar = naoElegiveis === 0;
   const valorConsiderado = dadosSimulados.filter(d => d.status === "válido").reduce((acc, curr) => acc + curr.valor, 0);
 
   const historicoAssociacao = listarPlanilhasPorAssociacao(associacao);
@@ -139,7 +142,7 @@ function UploadPlanilha() {
           </div>
         </div>
         <p className="max-w-md text-slate-600 leading-relaxed">
-          A planilha foi enviada para conferência da GERDAB. Os registros sinalizados com atenção ou não elegíveis poderão ser revisados pela equipe responsável.
+          A planilha foi enviada para conferência da GERDAB. Os registros sinalizados com atenção serão analisados pela equipe responsável, que decide se serão considerados.
         </p>
         <button
           onClick={() => setStep("upload")}
@@ -249,8 +252,8 @@ function UploadPlanilha() {
                       servidor titular e o CPF do beneficiário (a associação não tem acesso à matrícula do
                       DETRAN, então a matrícula não é mais usada como chave). Pessoas que não se enquadram
                       nas regras do Pró-Saúde (pais, mães, irmãos ou outros vínculos não previstos) ou que não
-                      forem encontradas no cadastro aparecerão como pendência na conferência. O mesmo vale para titulares que não são vinculados a esta associação (sem associação responsável ou vinculados a outra): cada associação só envia os seus titulares. O envio para a
-                      GERDAB só é liberado quando todos os registros estiverem válidos.
+                      forem encontradas no cadastro aparecerão como pendência na conferência. O mesmo vale para titulares que não são vinculados a esta associação (sem associação responsável ou vinculados a outra): cada associação só envia os seus titulares. Registros não elegíveis bloqueiam o envio;
+                      registros com atenção seguem para a GERDAB, que decide se serão considerados.
                     </p>
                   </div>
                 </div>
@@ -400,11 +403,18 @@ function UploadPlanilha() {
                 </h2>
                 <p className="text-sm text-slate-600 mt-1">
                   {podeEnviar ? (
-                    <span className="text-green-700 font-medium">Todos os {totalRegistros} registros estão válidos.</span>
+                    registrosComPendencia === 0 ? (
+                      <span className="text-green-700 font-medium">Todos os {totalRegistros} registros estão válidos.</span>
+                    ) : (
+                      <>
+                        <span className="font-semibold text-slate-900">{validos} de {totalRegistros}</span> registros válidos e{" "}
+                        <span className="font-semibold text-amber-700">{atencao} com atenção</span>, que seguem para análise da GERDAB.
+                      </>
+                    )
                   ) : (
                     <>
                       <span className="font-semibold text-slate-900">{validos} de {totalRegistros}</span> registros válidos.{" "}
-                      Corrija <span className="font-semibold text-red-600">{registrosComPendencia} linha{registrosComPendencia > 1 ? "s" : ""}</span> antes de enviar.
+                      Corrija ou remova <span className="font-semibold text-red-600">{naoElegiveis} linha{naoElegiveis > 1 ? "s" : ""} {naoElegiveis > 1 ? "não elegíveis" : "não elegível"}</span> antes de enviar.
                     </>
                   )}
                 </p>
@@ -474,7 +484,7 @@ function UploadPlanilha() {
                 </button>
                 {!podeEnviar && (
                   <p className="text-xs text-slate-500 mt-2 max-w-xs">
-                    O envio só é liberado quando todos os registros estiverem válidos. Corrija ou remova as {registrosComPendencia} linhas sinalizadas acima e reenvie a planilha.
+                    O envio só é liberado quando não houver registro não elegível. Corrija ou remova as {naoElegiveis} linha{naoElegiveis > 1 ? "s" : ""} {naoElegiveis > 1 ? "não elegíveis" : "não elegível"} e reenvie a planilha. Registros com atenção podem seguir: a GERDAB decide.
                   </p>
                 )}
               </div>

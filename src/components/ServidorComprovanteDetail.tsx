@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { X, RefreshCw, RotateCcw, XCircle, Loader2, FilePlus, FileSignature } from "lucide-react";
+import { X, RefreshCw, RotateCcw, XCircle, Loader2, FilePlus, FileSignature, ClipboardCheck } from "lucide-react";
 import { DocPreview } from "@/components/DocPreview";
 import { ComprovanteStatusBadge } from "@/components/ComprovanteStatusBadge";
 import { ComprovanteUploadBox } from "@/components/ComprovanteUploadBox";
@@ -14,6 +14,9 @@ import {
   type StatusComprovante,
 } from "@/lib/mock-data";
 import {
+  CAMPOS_OBRIGATORIOS_COMPROVANTE,
+  envioTemComprovantePagamento,
+  pagadorEhTerceiro,
   getCamposDoBeneficiario,
   getDecomposicaoValor,
   getDivergenciaBoletoComprovante,
@@ -184,7 +187,13 @@ export function ServidorComprovanteDetail({
             );
             const decisaoFinal = [...historico]
               .reverse()
-              .find((a) => a.acao === "aprovado" || a.acao === "aprovado_com_ressalva" || a.acao === "recusado");
+              .find(
+                (a) =>
+                  a.acao === "aprovado" ||
+                  a.acao === "aprovado_com_ressalva" ||
+                  a.acao === "aprovado_por_excecao" ||
+                  a.acao === "recusado",
+              );
             const decisaoAnalista = [...historico]
               .reverse()
               .find((a) => a.etapa === "analista" && (a.acao === "aprovado" || a.acao === "aprovado_com_ressalva"));
@@ -209,6 +218,10 @@ export function ServidorComprovanteDetail({
                       {a.acao === "devolvido_analista" && "devolveu ao Analista"}
                       {a.acao === "documento_substituido" && "substituiu o documento"}
                       {a.acao === "reenviado" && "reenviou o documento"}
+                      {a.acao === "aprovado_por_excecao" && "aprovou por exceção"}
+                      {a.acao === "campos_corrigidos_gerdab" && "corrigiu valores extraídos"}
+                      {a.acao === "valor_cadastral_atualizado" && "atualizou o valor cadastral"}
+                      {a.acao === "conferencia_confirmada" && "conferiu e confirmou o envio"}
                       {" em "}
                       {new Date(a.data).toLocaleString("pt-BR")}
                       {a.comentario && ` — "${a.comentario}"`}
@@ -275,6 +288,37 @@ export function ServidorComprovanteDetail({
                         <RotateCcw className="h-3.5 w-3.5" /> Corrigir e reenviar
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* ===== Fase 1 — leitura da IA em segundo plano ===== */}
+                {status === "em_leitura_ia" && (
+                  <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs space-y-1">
+                    <p className="font-medium flex items-center gap-1.5">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Em análise — leitura do documento em andamento.
+                    </p>
+                    <p className="text-muted-foreground">
+                      Você pode continuar usando o sistema. Quando a leitura terminar, avisaremos no sino e por e-mail
+                      para você conferir os dados e confirmar o envio.
+                    </p>
+                    <span className="inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      Simulação — tempo de leitura demonstrativo
+                    </span>
+                  </div>
+                )}
+                {status === "aguardando_conferencia" && (
+                  <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs space-y-2">
+                    <p className="font-medium">A leitura do seu comprovante foi concluída.</p>
+                    <p className="text-muted-foreground">
+                      Confira os dados e confirme o envio. O comprovante só vai para a GERDAB depois da sua confirmação.
+                    </p>
+                    <Link
+                      to="/servidor/pagamentos/conferir/$id"
+                      params={{ id: comprovante.id }}
+                      className="inline-flex items-center gap-1.5 bg-primary text-primary-foreground rounded-md px-3 py-2 text-sm font-medium hover:bg-primary-light"
+                    >
+                      <ClipboardCheck className="h-3.5 w-3.5" /> Conferir e confirmar envio
+                    </Link>
                   </div>
                 )}
 
@@ -396,7 +440,10 @@ export function ServidorComprovanteDetail({
                 )}
 
                 {/* ===== Aprovado / aprovado com ressalva (somente leitura) ===== */}
-                {(status === "aprovado" || status === "aprovado_com_ressalva" || status === "retroativo_aprovado") && (
+                {(status === "aprovado" ||
+                  status === "aprovado_com_ressalva" ||
+                  status === "aprovado_pelo_gerente" ||
+                  status === "retroativo_aprovado") && (
                   <div className="space-y-2">
                     <CamposExtraidosForm
                       campos={camposAtuais}
@@ -408,7 +455,11 @@ export function ServidorComprovanteDetail({
                       <div className="bg-muted/50 rounded-lg p-3 text-xs space-y-1">
                         <p>
                           <strong>Decisão:</strong>{" "}
-                          {decisaoFinal.acao === "aprovado_com_ressalva" ? "Aprovado com ressalva" : "Aprovado"}
+                          {decisaoFinal.acao === "aprovado_com_ressalva"
+                            ? "Aprovado com ressalva"
+                            : decisaoFinal.acao === "aprovado_por_excecao"
+                              ? "Aprovado pelo gerente"
+                              : "Aprovado"}
                         </p>
                         {decisaoFinal.comentario && (
                           <p>
@@ -493,11 +544,32 @@ export function ServidorComprovanteDetail({
                   </div>
                 )}
 
-                {emAcao && acaoAtiva.step === "revisao" && (
+                {emAcao && acaoAtiva.step === "revisao" && (() => {
+                  // Fase 1 (24/11/2026): mesmas regras do envio — pagador, valor e data do pagamento
+                  // vêm do comprovante e não podem ser digitados; incompleto ou em nome de terceiro
+                  // exige substituir o documento.
+                  const temComprovante = envioTemComprovantePagamento(comprovante, beneficiarioId);
+                  const bloqueados = temComprovante ? CAMPOS_OBRIGATORIOS_COMPROVANTE : [];
+                  const faltaObrigatorio = bloqueados.some((ch) => !campos.find((c) => c.chave === ch)?.valor.trim());
+                  const terceiro = pagadorEhTerceiro(campos, titular?.nome);
+                  const impedido = faltaObrigatorio || terceiro;
+                  return (
                   <div className="space-y-2">
+                    {faltaObrigatorio && (
+                      <p className="text-xs text-destructive" role="alert">
+                        Comprovante incompleto: envie o comprovante completo, de preferência em PDF (sem print parcial do extrato).
+                      </p>
+                    )}
+                    {terceiro && !faltaObrigatorio && (
+                      <p className="text-xs text-destructive" role="alert">
+                        Comprovante em nome de terceiro não é aceito. Envie um comprovante em nome do titular.
+                      </p>
+                    )}
                     <CamposExtraidosForm
                       campos={campos}
                       onChange={setCampos}
+                      camposBloqueados={bloqueados}
+                      nomeTitular={titular?.nome}
                       decomposicaoValor={
                         beneficiario ? getDecomposicaoValor(gerarItensFinanceiros(beneficiario, novoArquivoNome)) : undefined
                       }
@@ -509,15 +581,25 @@ export function ServidorComprovanteDetail({
                       >
                         Cancelar
                       </button>
-                      <button
-                        onClick={() => confirmar(beneficiarioId, "em_analise")}
-                        className="text-sm bg-primary text-primary-foreground rounded-md px-3 py-2 hover:bg-primary-light"
-                      >
-                        Confirmar reenvio
-                      </button>
+                      {impedido ? (
+                        <button
+                          onClick={() => setAcaoAtiva({ beneficiarioId, step: "upload" })}
+                          className="text-sm bg-primary text-primary-foreground rounded-md px-3 py-2 hover:bg-primary-light"
+                        >
+                          Substituir comprovante
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => confirmar(beneficiarioId, "em_analise")}
+                          className="text-sm bg-primary text-primary-foreground rounded-md px-3 py-2 hover:bg-primary-light"
+                        >
+                          Confirmar reenvio
+                        </button>
+                      )}
                     </div>
                   </div>
-                )}
+                  );
+                })()}
               </div>
             );
           })}

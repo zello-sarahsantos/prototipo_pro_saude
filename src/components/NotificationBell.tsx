@@ -27,7 +27,12 @@ export function NotificationBell({ notificacoes: notificacoesProp }: { notificac
   return (
     <div className="relative" ref={ref}>
       <button
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // Recalcula ao abrir — avisos que surgem depois de a página carregar (ex.: leitura da IA
+          // em segundo plano concluída, Fase 1) aparecem sem precisar recarregar a tela.
+          if (!notificacoesProp) setNotificacoesPagamento(getNotificacoesPagamento());
+          setOpen((v) => !v);
+        }}
         className="relative opacity-90 hover:opacity-100"
         aria-label="Notificações"
       >

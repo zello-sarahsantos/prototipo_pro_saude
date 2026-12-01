@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, HelpCircle, PenLine } from "lucide-react";
+import { AlertTriangle, CheckCircle2, HelpCircle, Lock, PenLine } from "lucide-react";
 import { formatCurrency, situacaoNaoReembolsavelLabels, type CampoExtraido } from "@/lib/mock-data";
 import type { DecomposicaoValor } from "@/lib/comprovante-status";
 
@@ -28,6 +28,7 @@ export function CamposExtraidosForm({
   decomposicaoValor,
   divergenciaBoletoComprovante,
   readOnly = false,
+  camposBloqueados = [],
 }: {
   titulo?: string;
   campos: CampoExtraido[];
@@ -53,6 +54,10 @@ export function CamposExtraidosForm({
   divergenciaBoletoComprovante?: boolean;
   /** Modo de visualização (ex: Analista conferindo) — campos não editáveis. */
   readOnly?: boolean;
+  /** Campos somente leitura mesmo com o formulário editável — Fase 1 (reunião 24/11/2026):
+   *  pagador, valor e data do pagamento lidos do Comprovante de Pagamento não podem ser
+   *  preenchidos à mão pelo Servidor; se faltarem, o comprovante deve ser substituído. */
+  camposBloqueados?: CampoExtraido["chave"][];
 }) {
   const editarCampo = (chave: CampoExtraido["chave"], valor: string) => {
     if (!onChange) return;
@@ -119,6 +124,7 @@ export function CamposExtraidosForm({
           !naoIdentificado &&
           decomposicaoValor !== undefined &&
           decomposicaoValor.valorElegivel !== valorCadastrado;
+        const bloqueado = readOnly || camposBloqueados.includes(campo.chave);
         const pagadorDivergente =
           campo.chave === "pagador" &&
           nomeTitular !== undefined &&
@@ -152,7 +158,7 @@ export function CamposExtraidosForm({
                   className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium"
                   style={{ backgroundColor: "#fee2e2", color: "#dc2626" }}
                 >
-                  <AlertTriangle className="h-3 w-3" /> Divergente
+                  <AlertTriangle className="h-3 w-3" /> Em nome de terceiro
                 </span>
               )}
               {campo.chave === "valor" && divergenciaBoletoComprovante && (
@@ -183,12 +189,24 @@ export function CamposExtraidosForm({
           <input
             value={campo.valor}
             onChange={(e) => editarCampo(campo.chave, e.target.value)}
-            readOnly={readOnly}
-            placeholder={naoIdentificado ? "Não identificado — preencha manualmente" : undefined}
+            readOnly={bloqueado}
+            aria-readonly={bloqueado}
+            placeholder={
+              naoIdentificado
+                ? bloqueado && !readOnly
+                  ? "Não identificado no comprovante — substitua o documento"
+                  : "Não identificado — preencha manualmente"
+                : undefined
+            }
             className={`w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring bg-background ${
               naoIdentificado ? "border-destructive/50" : "border-input"
-            } ${readOnly ? "opacity-70 cursor-default" : ""}`}
+            } ${bloqueado ? "opacity-70 cursor-default" : ""}`}
           />
+          {!readOnly && camposBloqueados.includes(campo.chave) && (
+            <p className="text-[10px] text-muted-foreground pl-0.5 flex items-center gap-1">
+              <Lock className="h-3 w-3" /> Lido do comprovante de pagamento — não pode ser alterado à mão.
+            </p>
+          )}
           {campo.arquivoOrigem && (
             <p className="text-[10px] text-muted-foreground pl-0.5">Origem: {campo.arquivoOrigem}</p>
           )}

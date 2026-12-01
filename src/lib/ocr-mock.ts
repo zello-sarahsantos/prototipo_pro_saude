@@ -1,4 +1,5 @@
 import {
+  EXCECOES_NAO_REEMBOLSAVEIS,
   beneficiariosPagamento,
   situacaoNaoReembolsavelLabels,
   valorMockItemNaoReembolsavel,
@@ -16,6 +17,10 @@ const titularPagamento = beneficiariosPagamento.find((b) => b.parentesco === "Ti
  * comprovantes de exemplo (`mock-data.ts`): incluir "ilegivel", "divergente" ou "incompleto"
  * no nome do arquivo permite demonstrar esses fluxos de forma determinística no protótipo.
  */
+/** Simula a leitura da IA em segundo plano (Fase 1, reunião 24/11/2026): tempo demonstrativo
+ *  entre o envio e a conclusão da leitura (`em_leitura_ia` → `aguardando_conferencia`). */
+export const DURACAO_LEITURA_IA_MS = 20_000;
+
 export function arquivoEhIlegivel(nomeArquivo: string): boolean {
   return nomeArquivo.toLowerCase().includes("ilegivel");
 }
@@ -31,14 +36,11 @@ function arquivoTemPagadorDivergente(nomeArquivo: string): boolean {
 }
 
 /** Palavras-chave que, no nome do arquivo, simulam uma situação não reembolsável pelo
- *  Pró-Saúde — no sistema real essa identificação viria do conteúdo do documento (OCR/IA),
- *  não do nome do arquivo escolhido pelo servidor. */
-const palavrasChavePorSituacaoNaoReembolsavel: Record<SituacaoNaoReembolsavel, string[]> = {
-  odontologico: ["odontologico", "odonto"],
-  multa: ["multa"],
-  taxa_administrativa: ["taxa_administrativa", "taxa-administrativa"],
-  juros: ["juros"],
-};
+ *  Pró-Saúde — derivadas do catálogo único `EXCECOES_NAO_REEMBOLSAVEIS` (`mock-data.ts`). No
+ *  sistema real essa identificação viria do conteúdo do documento (OCR/IA), não do nome do arquivo. */
+const palavrasChavePorSituacaoNaoReembolsavel: Record<SituacaoNaoReembolsavel, string[]> = Object.fromEntries(
+  Object.entries(EXCECOES_NAO_REEMBOLSAVEIS).map(([k, v]) => [k, v.palavrasChave]),
+) as Record<SituacaoNaoReembolsavel, string[]>;
 
 /** Detecta, a partir do nome do arquivo, **todas** as situações não reembolsáveis presentes —
  *  um mesmo documento pode ter mais de uma (ex: "boleto_odontologico_juros_misto.jpg"). */
@@ -189,7 +191,13 @@ export function gerarCamposExtraidos(
       confianca: incompleto ? "nenhuma" : divergente ? "media" : "alta",
       arquivoOrigem: nomeArquivo,
     },
-    { chave: "dataPagamento", valor: dataPagamento, origem: "ocr", confianca: "media", arquivoOrigem: nomeArquivo },
+    {
+      chave: "dataPagamento",
+      valor: incompleto ? "" : dataPagamento,
+      origem: "ocr",
+      confianca: incompleto ? "nenhuma" : "media",
+      arquivoOrigem: nomeArquivo,
+    },
     { chave: "vencimento", valor: vencimento, origem: "ocr", confianca: "alta", arquivoOrigem: nomeArquivo },
     {
       chave: "pagador",

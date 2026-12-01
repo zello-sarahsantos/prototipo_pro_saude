@@ -8,6 +8,7 @@ import {
   type ObservacaoNurfi,
 } from "./mock-data";
 import type { AuditoriaBase } from "./auditoria";
+import { arquivoEhIlegivel } from "./ocr-mock";
 
 export const PROSAUDE_STORAGE_KEYS = {
   titularCadastro: "prosaude_titular_cadastro",
@@ -174,10 +175,35 @@ function limparSolicitacaoComplementar(beneficiarioId: string, competencia: stri
  * já que toda ação do Servidor/Analista/Gerência é persistida ali).
  */
 export function getComprovantesUnificados(): Comprovante[] {
+  resolverLeiturasConcluidas();
   const persistidos = loadComprovantesPagamento();
   const idsPersistidos = new Set(persistidos.map((c) => c.id));
   const seedNaoSobreposto = comprovantesSeed.filter((c) => !idsPersistidos.has(c.id));
   return [...seedNaoSobreposto, ...persistidos];
+}
+
+/**
+ * Fase 1 (reunião 24/11/2026) — leitura da IA em segundo plano, sem processo rodando: ao ler os
+ * comprovantes, os que estão `em_leitura_ia` com `leituraConcluiEm` já vencido passam a
+ * `aguardando_conferencia` (ou `ilegivel`, se algum arquivo não for legível). A notificação do
+ * sino é derivada desse status (`notificacoes-pagamento.ts`); o e-mail é simulado.
+ */
+export function resolverLeiturasConcluidas(agora: Date = new Date()) {
+  if (typeof window === "undefined") return;
+  const atuais = loadComprovantesPagamento();
+  let mudou = false;
+  const resolvidos = atuais.map((c) => {
+    if (c.status !== "em_leitura_ia" || !c.leituraConcluiEm || new Date(c.leituraConcluiEm) > agora) return c;
+    mudou = true;
+    const ilegivel = c.arquivos.some((a) => arquivoEhIlegivel(a.nome));
+    const novoStatus = ilegivel ? ("ilegivel" as const) : ("aguardando_conferencia" as const);
+    return {
+      ...c,
+      status: novoStatus,
+      statusPorBeneficiario: c.statusPorBeneficiario?.map((s) => ({ ...s, status: novoStatus })),
+    };
+  });
+  if (mudou) localStorage.setItem(PROSAUDE_STORAGE_KEYS.comprovantesPagamento, JSON.stringify(resolvidos));
 }
 
 /**
@@ -193,6 +219,16 @@ export function updateComprovantePagamento(id: string, patch: Partial<Comprovant
   const atualizado = { ...existente, ...patch };
   const semAntigo = atuais.filter((c) => c.id !== id);
   localStorage.setItem(PROSAUDE_STORAGE_KEYS.comprovantesPagamento, JSON.stringify([...semAntigo, atualizado]));
+}
+
+/** Fase 1 — descarta um envio que ainda aguarda a conferência do Servidor (nunca chegou à GERDAB),
+ *  quando ele escolhe substituir o comprovante (incompleto ou em nome de terceiro). */
+export function removerComprovanteAguardandoConferencia(id: string) {
+  if (typeof window === "undefined") return;
+  const atuais = loadComprovantesPagamento();
+  const alvo = atuais.find((c) => c.id === id);
+  if (!alvo || alvo.status !== "aguardando_conferencia") return;
+  localStorage.setItem(PROSAUDE_STORAGE_KEYS.comprovantesPagamento, JSON.stringify(atuais.filter((c) => c.id !== id)));
 }
 
 /** Conclusão do envio de uma competência pelo servidor — não representa novos comprovantes,
@@ -377,13 +413,16 @@ function loadValoresCadastradosBeneficiarios(): Record<string, number> {
  *  cadastral escolhendo "Aprovar e atualizar valor cadastral". O histórico da própria mudança
  *  (valor anterior/novo/responsável/data/justificativa) fica em `Comprovante.aprovacoes`
  *  (`acao: 'valor_cadastral_atualizado'`), não aqui — esta função só mantém o valor "atual". */
-export function atualizarValorCadastradoBeneficiario(beneficiarioId: string, novoValor: number) {
-  if (typeof window === "undefined") return;
+export function atualizarValorCadastradoBeneficiario(beneficiarioId: string, novoValor: number): boolean {
+  if (typeof window === "undefined") return false;
+  // Fase 1 (reunião 24/11/2026): alteração do valor cadastrado é exclusiva da Gerência.
+  if ((localStorage.getItem("prosaude_role") || "gerencia") !== "gerencia") return false;
   const atuais = loadValoresCadastradosBeneficiarios();
   localStorage.setItem(
     PROSAUDE_STORAGE_KEYS.valoresCadastradosBeneficiarios,
     JSON.stringify({ ...atuais, [beneficiarioId]: novoValor }),
   );
+  return true;
 }
 
 /** `beneficiariosPagamento` (seed) com os valores cadastrados atualizados sobrepostos — é isso
@@ -778,6 +817,20 @@ export type HabilitacaoRegistro = AuditoriaBase & {
   decisao: "habilitado" | "desabilitado";
 };
 
+/**
+ * Fase 1 (reunião 24/11/2026) — aprovação por exceção pela Gerência, nas duas origens: aprova
+ * qualquer competência (em análise, não autorizada ou não habilitada), ignorando as pendências de
+ * apuração. Justificativa obrigatória (em `AuditoriaBase.justificativa`), nome (`responsavel`),
+ * matrícula, data e hora. Sai do relatório normal e vai para o relatório "Aprovado pelo gerente".
+ */
+export type AprovacaoExcecaoGerencia = AuditoriaBase & {
+  dominio: "excecao_gerencia";
+  decisao: "aprovado_excecao";
+  matricula: string;
+  /** Estado da competência antes da exceção (ex.: "negado", "desabilitado", "aguardando_analise"). */
+  estadoAnterior: string;
+};
+
 export type EventoApuracao = AuditoriaBase & {
   dominio: "apuracao";
   tipo: "valor_pago_registrado" | "valor_devido_validado" | "mes_ano_pagamento_corrigido" | "observacao_complementada" | "contracheque_conferido";
@@ -895,7 +948,7 @@ export interface CompetenciaRetroativa {
   contrachequeConferido: boolean;
   observacaoComplemento?: string;
   /** Origem individual → `DecisaoCompetencia`; origem associação → `HabilitacaoRegistro`. */
-  decisoes: (DecisaoCompetencia | HabilitacaoRegistro)[];
+  decisoes: (DecisaoCompetencia | HabilitacaoRegistro | AprovacaoExcecaoGerencia)[];
   apuracao: EventoApuracao[];
   /** Complementação documental (proposta): pedidos da GERDAB e respostas do servidor, append-only. */
   complementacoes?: EventoComplementacao[];

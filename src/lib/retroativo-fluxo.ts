@@ -57,7 +57,14 @@ import {
 
 /* ── Estados de exibição ──────────────────────────────────────────────────────────────────── */
 
-export type StatusRetroativo = "em_analise" | "aguardando_complementacao" | "complementacao_recebida" | "autorizada" | "nao_autorizada";
+export type StatusRetroativo =
+  | "em_analise"
+  | "aguardando_complementacao"
+  | "complementacao_recebida"
+  | "autorizada"
+  | "nao_autorizada"
+  /** Fase 1 (reunião 24/11/2026) — aprovação por exceção da Gerência (relatório separado). */
+  | "aprovada_pelo_gerente";
 
 export const ROTULO_STATUS: Record<StatusRetroativo, string> = {
   em_analise: "Em análise",
@@ -65,6 +72,7 @@ export const ROTULO_STATUS: Record<StatusRetroativo, string> = {
   complementacao_recebida: "Complementação recebida",
   autorizada: "Autorizada",
   nao_autorizada: "Não autorizada",
+  aprovada_pelo_gerente: "Aprovado pelo gerente",
 };
 
 /** Situação da complementação: sem pedido, pedido pendente, ou resposta recebida ainda sem nova decisão. */
@@ -79,6 +87,7 @@ export function getSituacaoComplementacao(c: CompetenciaRetroativa): "nenhuma" |
 
 export function getStatusRetroativo(origem: OrigemRetroativo, c: CompetenciaRetroativa): StatusRetroativo {
   const estado = getEstadoCompetencia(origem, c);
+  if (estado === "aprovado_pelo_gerente") return "aprovada_pelo_gerente";
   if (estado === "negado" || estado === "desabilitado") return "nao_autorizada";
   if (estaAutorizada(origem, c)) return "autorizada";
   if (origem === "individual") {

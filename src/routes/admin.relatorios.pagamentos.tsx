@@ -29,7 +29,10 @@ export const Route = createFileRoute("/admin/relatorios/pagamentos")({
   // Parâmetros vindos do Dashboard: competência (AAAA-MM) e aba (classificação).
   validateSearch: (search: Record<string, unknown>): { competencia?: string; aba?: ClassificacaoFechamento } => ({
     competencia: typeof search.competencia === "string" && /^\d{4}-\d{2}$/.test(search.competencia) ? search.competencia : undefined,
-    aba: search.aba === "adimplente" || search.aba === "inadimplente" || search.aba === "requer_analise" ? search.aba : undefined,
+    aba:
+      search.aba === "adimplente" || search.aba === "inadimplente" || search.aba === "requer_analise" || search.aba === "aprovado_gerencia"
+        ? search.aba
+        : undefined,
   }),
   component: FechamentoDePagamento,
 });
@@ -269,6 +272,40 @@ function FechamentoDePagamento() {
     [registros, filtroVinculo, competencia, competenciaLabel, filtrosAplicados],
   );
 
+  // Fase 1 (reunião 24/11/2026) — relatório separado dos pagamentos aprovados por exceção pela
+  // Gerência ("Aprovado pelo gerente"). Visível e exportável para Analista e Gerência.
+  const specAprovadosGerencia: RelatorioExportSpec<RegistroFechamento> = useMemo(
+    () => ({
+      titulo: "Pagamentos aprovados pela Gerência (aprovação por exceção)",
+      origem: "Fechamento de Pagamento",
+      competencia: competenciaLabel,
+      filtrosAplicados: [...filtrosAplicados, "Situação: Aprovado pelo gerente"],
+      colunas: [
+        { header: "Matrícula", valor: (r) => r.matricula ?? "—", tipo: "texto" },
+        { header: "Servidor", valor: (r) => r.nome, tipo: "texto", width: 26 },
+        { header: "Competência", valor: (r) => formatCompetencia(r.competencia), tipo: "texto" },
+        { header: "Valor Total do Plano", valor: (r) => r.valor, tipo: "moeda" },
+        { header: "Valor a Ressarcir", valor: (r) => r.valorRessarcir, tipo: "moeda" },
+        {
+          header: "Situação anterior",
+          valor: (r) => (r.excecaoGerencia?.statusAnterior ? statusComprovanteLabels[r.excecaoGerencia.statusAnterior] : "—"),
+          tipo: "texto",
+        },
+        { header: "Gerente", valor: (r) => r.excecaoGerencia?.gerente ?? "—", tipo: "texto" },
+        { header: "Matrícula do gerente", valor: (r) => r.excecaoGerencia?.matricula ?? "—", tipo: "texto" },
+        {
+          header: "Data/hora da aprovação",
+          valor: (r) => (r.excecaoGerencia ? new Date(r.excecaoGerencia.data).toLocaleString("pt-BR") : "—"),
+          tipo: "texto",
+        },
+        { header: "Justificativa", valor: (r) => r.excecaoGerencia?.justificativa ?? "—", tipo: "texto", width: 34 },
+      ],
+      linhas: registros.filter((r) => r.classificacao === "aprovado_gerencia" && (filtroVinculo === "todos" || r.situacaoVinculo === filtroVinculo)),
+      nomeArquivoBase: `pro-saude_pagamentos_aprovados_pela_gerencia_${competencia}`,
+    }),
+    [registros, filtroVinculo, competencia, competenciaLabel, filtrosAplicados],
+  );
+
   function irParaAba(c: ClassificacaoFechamento) {
     setTab(c);
     setFiltroVinculo("todos");
@@ -365,6 +402,10 @@ function FechamentoDePagamento() {
             <p className="text-xs text-muted-foreground">Requerem análise</p>
             <p className="text-2xl font-bold text-status-pendente-fg">{resumo.requerAnalise}</p>
           </button>
+          <button onClick={() => irParaAba("aprovado_gerencia")} className="text-left hover:opacity-80">
+            <p className="text-xs text-muted-foreground">Aprovados pelo gerente (à parte)</p>
+            <p className="text-2xl font-bold">{resumo.aprovadosGerencia}</p>
+          </button>
           <div className="ml-auto">
             <p className="text-xs text-muted-foreground">Valor a pagar (Adimplentes)</p>
             <p className="text-2xl font-bold">{formatCurrency(resumo.valorTotalAdimplentes)}</p>
@@ -448,6 +489,7 @@ function FechamentoDePagamento() {
               ["adimplente", "Adimplentes", resumo.adimplentes],
               ["inadimplente", "Inadimplentes", resumo.inadimplentes],
               ["requer_analise", "Requer análise", resumo.requerAnalise],
+              ["aprovado_gerencia", "Aprovado pelo gerente", resumo.aprovadosGerencia],
             ] as [ClassificacaoFechamento, string, number][]
           ).map(([key, label, count]) => (
             <button
@@ -466,6 +508,7 @@ function FechamentoDePagamento() {
         {tab === "adimplente" && <ExportarRelatorio spec={specAdimplentes} />}
         {tab === "inadimplente" && <ExportarRelatorio spec={specInadimplentes} />}
         {tab === "requer_analise" && <ExportarRelatorio spec={specRequerAnalise} />}
+        {tab === "aprovado_gerencia" && <ExportarRelatorio spec={specAprovadosGerencia} />}
       </div>
 
       {/* Filtro Todos | Ativos | Inativos */}
@@ -486,6 +529,58 @@ function FechamentoDePagamento() {
 
       {/* Tabelas por aba */}
       <section className="bg-card rounded-xl border border-border shadow-card overflow-x-auto">
+        {tab === "aprovado_gerencia" && (
+          <div>
+            <p className="px-4 pt-3 text-xs text-muted-foreground">
+              Pagamentos aprovados por exceção pela Gerência — ficam fora de Adimplentes/Inadimplentes e do relatório
+              normal para o NURFI. Total: {formatCurrency(resumo.valorTotalAprovadosGerencia)}.
+            </p>
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground">
+                <tr>
+                  <th className="text-left px-4 py-2">Matrícula</th>
+                  <th className="text-left px-4 py-2">Servidor</th>
+                  <th className="text-right px-4 py-2">Valor Total do Plano</th>
+                  <th className="text-right px-4 py-2">Valor a Ressarcir</th>
+                  <th className="text-left px-4 py-2">Situação anterior</th>
+                  <th className="text-left px-4 py-2">Aprovado por</th>
+                  <th className="text-left px-4 py-2">Data/hora</th>
+                  <th className="text-left px-4 py-2">Justificativa</th>
+                </tr>
+              </thead>
+              <tbody>
+                {registrosFiltrados.map((r) => (
+                  <tr key={r.beneficiarioId} className="border-t border-border align-top">
+                    <td className="px-4 py-2">{r.matricula ?? "—"}</td>
+                    <td className="px-4 py-2 font-medium">{r.nome}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(r.valor)}</td>
+                    <td className="px-4 py-2 text-right">{formatCurrency(r.valorRessarcir)}</td>
+                    <td className="px-4 py-2">
+                      {r.excecaoGerencia?.statusAnterior ? statusComprovanteLabels[r.excecaoGerencia.statusAnterior] : "—"}
+                    </td>
+                    <td className="px-4 py-2">
+                      {r.excecaoGerencia?.gerente ?? "—"}
+                      {r.excecaoGerencia?.matricula && (
+                        <span className="block text-xs text-muted-foreground">Matrícula {r.excecaoGerencia.matricula}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2">
+                      {r.excecaoGerencia ? new Date(r.excecaoGerencia.data).toLocaleString("pt-BR") : "—"}
+                    </td>
+                    <td className="px-4 py-2 max-w-[260px]">{r.excecaoGerencia?.justificativa ?? "—"}</td>
+                  </tr>
+                ))}
+                {registrosFiltrados.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-6 text-center text-muted-foreground">
+                      Nenhum pagamento aprovado pelo gerente nesta competência.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
         {tab === "adimplente" && (
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-xs text-muted-foreground">
@@ -667,11 +762,22 @@ function FechamentoDePagamento() {
                     <tr key={integrante.beneficiarioId ?? i}>
                       <td className="py-1.5">{integrante.nome}</td>
                       <td className="py-1.5">{integrante.parentesco}</td>
-                      <td className="py-1.5 text-right">{formatCurrency(integrante.valor)}</td>
+                      <td className="py-1.5 text-right">
+                        {formatCurrency(integrante.valor)}
+                        {integrante.valorNaoReembolsavel !== undefined && integrante.valorNaoReembolsavel > 0 && (
+                          <span className="block text-[11px] text-muted-foreground">
+                            Bruto {formatCurrency(integrante.valorBruto ?? 0)} · Não reembolsável{" "}
+                            {formatCurrency(integrante.valorNaoReembolsavel)}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              <p className="text-[11px] text-muted-foreground">
+                Valor individual = valor elegível (itens reembolsáveis). Bruto e não reembolsável aparecem só como informação.
+              </p>
               <div className="border-t border-border pt-3 space-y-1 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Valor Total do Plano</span>

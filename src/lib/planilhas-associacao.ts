@@ -260,10 +260,17 @@ export function getRegistrosPlanilhaExemplo(associacao: string): RegistroPlanilh
   });
 }
 
-/** Só os registros que já passaram na validação prévia (HU01) — são os únicos que um envio real
- *  chegaria a levar à GERDAB (o botão de envio só libera com 100% válido). */
+/** Planilha "corrigida" do reenvio de demonstração — sem os registros não elegíveis. Fase 1
+ *  (reunião 24/11/2026): só "Não elegível" bloqueia o envio; registros "Com atenção" seguem para a
+ *  GERDAB, que decide (antes o envio só liberava com 100% válido). */
 export function getRegistrosValidosExemplo(associacao: string): RegistroPlanilhaAssociacao[] {
-  return getRegistrosPlanilhaExemplo(associacao).filter((r) => r.status === "válido");
+  return getRegistrosPlanilhaExemplo(associacao).filter((r) => r.status !== "não_elegível");
+}
+
+/** Linhas que a GERDAB (Analista ou Gerência) pode considerar na conferência: válidas e "Com
+ *  atenção" (Fase 1). "Não elegível" nunca é selecionável. */
+export function linhaPodeSerConsiderada(r: Pick<RegistroPlanilhaAssociacao, "status">): boolean {
+  return r.status === "válido" || r.status === "atenção";
 }
 
 function idPlanilha(associacao: string, competencia: string): string {
@@ -420,9 +427,9 @@ export function confirmarAnaliseFinanceira(
   const versoes = [...planilha.versoes];
   const idx = versoes.length - 1;
   const atual = versoes[idx];
-  const validos = new Set(atual.registros.map((r, i) => (r.status === "válido" ? i : -1)).filter((i) => i >= 0));
+  const selecionaveis = new Set(atual.registros.map((r, i) => (linhaPodeSerConsiderada(r) ? i : -1)).filter((i) => i >= 0));
   for (const i of indicesConsiderados) {
-    if (!validos.has(i)) throw new Error("Seleção inválida: só linhas válidas podem ser consideradas.");
+    if (!selecionaveis.has(i)) throw new Error("Seleção inválida: só linhas válidas ou com atenção podem ser consideradas.");
   }
   const entrada: AnaliseFinanceiraPlanilha = {
     concluidaEm: new Date().toISOString(),
@@ -545,7 +552,8 @@ export function getRegistrosAssociacaoAprovadosNaCompetencia(competencia: string
     const consideradas = new Set(analise.indicesConsiderados);
     const porTitular = new Map<string, { nome: string; valor: number; composicao: ComposicaoAssociacaoIntegrante[] }>();
     versao.registros.forEach((registro, i) => {
-      if (registro.status !== "válido") return; // defensivo — só deveriam existir válidos aqui
+      // Defensivo — só linhas válidas ou "Com atenção" (Fase 1: a GERDAB decide) podem ter sido consideradas.
+      if (!linhaPodeSerConsiderada(registro)) return;
       if (!consideradas.has(i)) return;
       const atual = porTitular.get(registro.cpfTitular) ?? { nome: registro.servidor, valor: 0, composicao: [] };
       atual.valor += registro.valor;
