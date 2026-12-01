@@ -9,6 +9,7 @@ import {
 } from "@/lib/fechamento-pagamento";
 import { getBeneficiariosPagamentoAtual } from "@/lib/prosaude-storage";
 import { ExportarRelatorio } from "@/components/ExportarRelatorio";
+import { EnviarParaMeuEmail } from "@/components/EnviarParaMeuEmail";
 import type { RelatorioExportSpec } from "@/lib/relatorio-export";
 
 export const Route = createFileRoute("/servidor/comprovante-rendimentos")({
@@ -104,7 +105,12 @@ function ComprovanteDeRendimentos() {
               <p className="text-xl font-bold">{formatCurrency(comprovante.totalAnual)}</p>
             </div>
           </div>
-          {specExport && <ExportarRelatorio spec={specExport} />}
+          {specExport && (
+            <div className="flex flex-wrap items-start gap-2">
+              <ExportarRelatorio spec={specExport} />
+              <EnviarParaMeuEmail spec={specExport} email={titular.email} nomeServidor={titular.nome} />
+            </div>
+          )}
         </div>
       </div>
 

@@ -246,7 +246,7 @@ function Servidores() {
           >
             Carga Inicial
           </Link>
-          <ExportarRelatorio spec={specExport} />
+          <ExportarRelatorio spec={specExport} email={{ tipo: "servidores" }} />
           <AcaoMenu />
         </div>
       </header>

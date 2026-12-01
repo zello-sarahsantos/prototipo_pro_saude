@@ -225,7 +225,7 @@ export function RessarcimentoNegociacoes({ contexto }: { contexto: "negociacoes"
                 <span style={{ textAlign: "right", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}><span className="neg-lbl">Total</span>{formatarCentavos(e.totalCents)}</span>
                 <span style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
                   <button type="button" onClick={() => setDetalhe(e.id)} style={{ ...botaoSecundario, height: 34, fontSize: 13, color: V.primary, border: `1px solid ${V.primary}` }}><Eye size={14} aria-hidden /> Consultar</button>
-                  <ExportarRelatorio spec={specEmissao(e)} flutuante />
+                  <ExportarRelatorio spec={specEmissao(e)} flutuante email={{ tipo: "negociacoes" }} />
                 </span>
               </div>
             ))}
@@ -270,7 +270,7 @@ function DetalheEmissao({ emissao, onVoltar }: { emissao: EmissaoRessarcimento; 
           <h2 id="res-det-titulo" style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Relatório nº {emissao.sequencia}</h2>
           <p style={{ fontSize: 13, color: V.muted, margin: "4px 0 0" }}>Emitido em {formatarDataHora(emissao.emitidaEm)} por {emissao.responsavel} · {num(emissao.linhas.length)} parcela(s) · total {formatarCentavos(emissao.totalCents)}. Registro imutável: reflete exatamente o que foi emitido.</p>
         </div>
-        <ExportarRelatorio spec={specEmissao(emissao)} />
+        <ExportarRelatorio spec={specEmissao(emissao)} email={{ tipo: "negociacoes" }} />
       </div>
       <TabelaLinhas linhas={emissao.linhas} totalCents={emissao.totalCents} />
     </section>

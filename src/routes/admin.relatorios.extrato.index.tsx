@@ -195,7 +195,7 @@ function HistoricoDeComprovacoes() {
       </div>
 
       <div className="flex justify-end">
-        <ExportarRelatorio spec={specExport} />
+        <ExportarRelatorio spec={specExport} email={{ tipo: "historico_comprovacoes" }} />
       </div>
 
       <section className="bg-card rounded-xl border border-border shadow-card overflow-x-auto">

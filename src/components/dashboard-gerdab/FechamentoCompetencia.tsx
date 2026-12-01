@@ -1,4 +1,5 @@
 import { competenciaEstaFechada } from "@/lib/dias-uteis";
+import { BotaoEnviarEmail } from "@/components/BotaoEnviarEmail";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { FileDown, FileSpreadsheet, Info, Search, X } from "lucide-react";
@@ -193,6 +194,11 @@ export function FechamentoCompetencia({ dados, competencia, competenciaRotulo, s
                 <span style={{ fontSize: 12, fontWeight: 600, color: V.muted }}>Exportar consulta:</span>
                 <button type="button" className="gd-opt" onClick={() => exportar("pdf")} disabled={gerando !== null} style={botExp}><FileDown size={14} />{gerando === "pdf" ? "Gerando..." : "Exportar PDF"}</button>
                 <button type="button" className="gd-opt" onClick={() => exportar("xlsx")} disabled={gerando !== null} style={botExp}><FileSpreadsheet size={14} />{gerando === "xlsx" ? "Gerando..." : "Exportar Excel"}</button>
+                {aba === "competencia" ? (
+                  <BotaoEnviarEmail tipo="fechamento_pagamento" spec={specCompetencia} style={botExp} className="gd-opt inline-flex items-center gap-1.5" />
+                ) : (
+                  <BotaoEnviarEmail tipo="fechamento_pagamento" spec={specRecorrente} style={botExp} className="gd-opt inline-flex items-center gap-1.5" />
+                )}
               </div>
             </div>
 

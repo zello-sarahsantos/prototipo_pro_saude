@@ -3,6 +3,7 @@ import { PendencyBanner } from "@/components/PendencyBanner";
 import { History, ShieldAlert, X } from "lucide-react";
 import { useAdminRole } from "@/lib/use-admin-role";
 import { useState } from "react";
+import { getConfiguracaoEmail, salvarConfiguracaoEmail } from "@/lib/email-relatorios";
 
 export const Route = createFileRoute("/admin/parametros")({
   component: Parametros,
@@ -117,6 +118,13 @@ function Parametros() {
         </table>
       </div>
 
+      <EmailInstitucional
+        onRegistrar={(o, de, para, justificativaAlteracao) => {
+          const agora = new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+          setHistorico((h) => [{ quem: "Erandir L.", quando: agora, o, de, para, justificativa: justificativaAlteracao }, ...h]);
+        }}
+      />
+
       <section className="bg-card rounded-xl border border-border shadow-card">
         <header className="px-5 py-4 border-b border-border flex items-center gap-2">
           <History className="h-4 w-4" />
@@ -193,5 +201,99 @@ function Parametros() {
         </div>
       )}
     </div>
+  );
+}
+
+
+/**
+ * Fase 3 (HU01, RF006) — e-mail institucional do envio de relatórios, mantido SÓ pela Gerência:
+ * remetente fixo (só exibido), domínios autorizados para destinatários e limite do anexo. Toda alteração
+ * exige justificativa e entra no "Histórico de alterações" da tela. Os modelos de e-mail ficam em
+ * Configurações (Analista e Gerência).
+ */
+function EmailInstitucional({ onRegistrar }: { onRegistrar: (parametro: string, de: string, para: string, justificativa: string) => void }) {
+  const [config, setConfig] = useState(() => getConfiguracaoEmail());
+  const [novoDominio, setNovoDominio] = useState("");
+  const [limite, setLimite] = useState(String(config.limiteAnexoMb));
+  const [justificativa, setJustificativa] = useState("");
+  const [erro, setErro] = useState("");
+
+  function aplicar(patch: { dominiosAutorizados?: string[]; limiteAnexoMb?: number }, parametro: string, de: string, para: string) {
+    if (!justificativa.trim()) return setErro("Informe a justificativa da alteração.");
+    salvarConfiguracaoEmail("gerencia", patch);
+    onRegistrar(parametro, de, para, justificativa.trim());
+    setConfig(getConfiguracaoEmail());
+    setJustificativa("");
+    setErro("");
+  }
+
+  function adicionar() {
+    const d = novoDominio.trim().toLowerCase().replace(/^@/, "");
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return setErro("Domínio inválido (ex.: detran.df.gov.br).");
+    if (config.dominiosAutorizados.includes(d)) return setErro("Domínio já autorizado.");
+    aplicar({ dominiosAutorizados: [...config.dominiosAutorizados, d] }, "Domínios autorizados (e-mail)", config.dominiosAutorizados.join(", "), [...config.dominiosAutorizados, d].join(", "));
+    setNovoDominio("");
+  }
+
+  return (
+    <section className="bg-card rounded-xl border border-border shadow-card">
+      <header className="px-5 py-4 border-b border-border">
+        <h2 className="font-semibold text-sm">E-mail institucional — envio de relatórios</h2>
+        <p className="text-xs text-muted-foreground">Somente a Gerência. Os modelos de e-mail ficam em Configurações (Analista e Gerência). Dados demonstrativos.</p>
+      </header>
+      <div className="p-5 space-y-4 text-sm">
+        <p>
+          <span className="text-muted-foreground">Remetente (fixo, não editável):</span> <span className="font-mono">{config.remetente}</span>
+        </p>
+        <div className="space-y-2">
+          <p className="text-muted-foreground">Domínios autorizados para destinatários</p>
+          <ul className="flex flex-wrap gap-2">
+            {config.dominiosAutorizados.map((d) => (
+              <li key={d} className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 font-mono text-xs">
+                {d}
+                <button
+                  type="button"
+                  aria-label={`Remover ${d}`}
+                  disabled={config.dominiosAutorizados.length === 1}
+                  onClick={() => {
+                    const restantes = config.dominiosAutorizados.filter((x) => x !== d);
+                    aplicar({ dominiosAutorizados: restantes }, "Domínios autorizados (e-mail)", config.dominiosAutorizados.join(", "), restantes.join(", "));
+                  }}
+                  className="text-muted-foreground hover:text-destructive disabled:opacity-40"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <input value={novoDominio} onChange={(e) => setNovoDominio(e.target.value)} placeholder="novo.dominio.gov.br" aria-label="Novo domínio autorizado" className="border border-input rounded-md px-3 py-2 text-sm bg-background" />
+            <button type="button" onClick={adicionar} className="border border-border rounded-md px-3 py-2 text-sm font-medium hover:bg-muted">Adicionar domínio</button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="text-muted-foreground space-y-1">
+            Limite do anexo (MB)
+            <input type="number" min={1} value={limite} onChange={(e) => setLimite(e.target.value)} className="block w-28 border border-input rounded-md px-3 py-2 text-sm bg-background text-foreground" />
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              const n = Number(limite);
+              if (!Number.isFinite(n) || n <= 0) return setErro("Informe um limite válido.");
+              aplicar({ limiteAnexoMb: n }, "Limite do anexo (e-mail)", `${config.limiteAnexoMb} MB`, `${n} MB`);
+            }}
+            className="border border-border rounded-md px-3 py-2 text-sm font-medium hover:bg-muted"
+          >
+            Salvar limite
+          </button>
+        </div>
+        <label className="block text-muted-foreground space-y-1">
+          Justificativa da alteração *
+          <input value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background text-foreground" />
+        </label>
+        {erro && <p className="text-destructive text-xs" role="alert">{erro}</p>}
+      </div>
+    </section>
   );
 }

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { versaoDeSnapshot } from "@/lib/email-relatorios";
 import { useMemo, useState } from "react";
 import { ArrowLeft, FileClock } from "lucide-react";
 import { ExportarRelatorio } from "@/components/ExportarRelatorio";
@@ -150,7 +151,7 @@ function Detalhe({ snap, onVoltar }: { snap: SnapshotFechamentoPagamento; onVolt
             </button>
           ))}
         </div>
-        <ExportarRelatorio spec={spec} />
+        <ExportarRelatorio spec={spec} email={{ tipo: "fechamento_pagamento", versao: versaoDeSnapshot(snap, formatCompetencia(snap.competencia)) }} />
       </div>
 
       <div className="flex items-center gap-2 text-sm">

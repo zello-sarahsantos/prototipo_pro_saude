@@ -27,6 +27,7 @@ import { Route as AdminRetroativosRouteImport } from './routes/admin.retroativos
 import { Route as AdminRequerimentosRouteImport } from './routes/admin.requerimentos'
 import { Route as AdminParametrosRouteImport } from './routes/admin.parametros'
 import { Route as AdminDashboardRouteImport } from './routes/admin.dashboard'
+import { Route as AdminConfiguracoesRouteImport } from './routes/admin.configuracoes'
 import { Route as AdminComprovantesRouteImport } from './routes/admin.comprovantes'
 import { Route as AdminCargaInicialRouteImport } from './routes/admin.carga-inicial'
 import { Route as ServidorPagamentosIndexRouteImport } from './routes/servidor.pagamentos.index'
@@ -153,6 +154,11 @@ const AdminParametrosRoute = AdminParametrosRouteImport.update({
 const AdminDashboardRoute = AdminDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminConfiguracoesRoute = AdminConfiguracoesRouteImport.update({
+  id: '/configuracoes',
+  path: '/configuracoes',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminComprovantesRoute = AdminComprovantesRouteImport.update({
@@ -369,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/servidor': typeof ServidorRouteWithChildren
   '/admin/carga-inicial': typeof AdminCargaInicialRoute
   '/admin/comprovantes': typeof AdminComprovantesRoute
+  '/admin/configuracoes': typeof AdminConfiguracoesRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/parametros': typeof AdminParametrosRoute
   '/admin/requerimentos': typeof AdminRequerimentosRoute
@@ -425,6 +432,7 @@ export interface FileRoutesByTo {
   '/servidor': typeof ServidorRouteWithChildren
   '/admin/carga-inicial': typeof AdminCargaInicialRoute
   '/admin/comprovantes': typeof AdminComprovantesRoute
+  '/admin/configuracoes': typeof AdminConfiguracoesRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/parametros': typeof AdminParametrosRoute
   '/admin/requerimentos': typeof AdminRequerimentosRoute
@@ -482,6 +490,7 @@ export interface FileRoutesById {
   '/servidor': typeof ServidorRouteWithChildren
   '/admin/carga-inicial': typeof AdminCargaInicialRoute
   '/admin/comprovantes': typeof AdminComprovantesRoute
+  '/admin/configuracoes': typeof AdminConfiguracoesRoute
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/parametros': typeof AdminParametrosRoute
   '/admin/requerimentos': typeof AdminRequerimentosRoute
@@ -540,6 +549,7 @@ export interface FileRouteTypes {
     | '/servidor'
     | '/admin/carga-inicial'
     | '/admin/comprovantes'
+    | '/admin/configuracoes'
     | '/admin/dashboard'
     | '/admin/parametros'
     | '/admin/requerimentos'
@@ -596,6 +606,7 @@ export interface FileRouteTypes {
     | '/servidor'
     | '/admin/carga-inicial'
     | '/admin/comprovantes'
+    | '/admin/configuracoes'
     | '/admin/dashboard'
     | '/admin/parametros'
     | '/admin/requerimentos'
@@ -652,6 +663,7 @@ export interface FileRouteTypes {
     | '/servidor'
     | '/admin/carga-inicial'
     | '/admin/comprovantes'
+    | '/admin/configuracoes'
     | '/admin/dashboard'
     | '/admin/parametros'
     | '/admin/requerimentos'
@@ -835,6 +847,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/admin/dashboard'
       preLoaderRoute: typeof AdminDashboardRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/configuracoes': {
+      id: '/admin/configuracoes'
+      path: '/configuracoes'
+      fullPath: '/admin/configuracoes'
+      preLoaderRoute: typeof AdminConfiguracoesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/comprovantes': {
@@ -1095,6 +1114,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminCargaInicialRoute: typeof AdminCargaInicialRoute
   AdminComprovantesRoute: typeof AdminComprovantesRoute
+  AdminConfiguracoesRoute: typeof AdminConfiguracoesRoute
   AdminDashboardRoute: typeof AdminDashboardRoute
   AdminParametrosRoute: typeof AdminParametrosRoute
   AdminRequerimentosRoute: typeof AdminRequerimentosRoute
@@ -1125,6 +1145,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminCargaInicialRoute: AdminCargaInicialRoute,
   AdminComprovantesRoute: AdminComprovantesRoute,
+  AdminConfiguracoesRoute: AdminConfiguracoesRoute,
   AdminDashboardRoute: AdminDashboardRoute,
   AdminParametrosRoute: AdminParametrosRoute,
   AdminRequerimentosRoute: AdminRequerimentosRoute,

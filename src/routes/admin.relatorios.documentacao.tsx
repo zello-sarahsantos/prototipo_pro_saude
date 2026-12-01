@@ -147,7 +147,7 @@ function DocumentacaoEPendencias() {
             </button>
           ))}
         </div>
-        <ExportarRelatorio spec={specExport} />
+        <ExportarRelatorio spec={specExport} email={{ tipo: "documentacao_pendencias" }} />
       </div>
 
       <section className="bg-card rounded-xl border border-border shadow-card overflow-x-auto">

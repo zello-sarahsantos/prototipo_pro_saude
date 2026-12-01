@@ -182,7 +182,7 @@ function VisoesGerenciais() {
               Consolidado por operadora / seguradora
             </h2>
           </div>
-          <ExportarRelatorio spec={specOperadora} />
+          <ExportarRelatorio spec={specOperadora} email={{ tipo: "visoes_gerenciais" }} />
         </div>
         <table className="w-full text-sm mt-3">
           <thead className="bg-muted/40 text-xs text-muted-foreground">
@@ -233,7 +233,7 @@ function VisoesGerenciais() {
               Consolidado por situação do beneficiário titular
             </h2>
           </div>
-          <ExportarRelatorio spec={specSituacaoTitular} />
+          <ExportarRelatorio spec={specSituacaoTitular} email={{ tipo: "visoes_gerenciais" }} />
         </div>
         <table className="w-full text-sm mt-3">
           <thead className="bg-muted/40 text-xs text-muted-foreground">
@@ -269,7 +269,7 @@ function VisoesGerenciais() {
               Consolidado por faixa etária
             </h2>
           </div>
-          <ExportarRelatorio spec={specFaixaEtaria} />
+          <ExportarRelatorio spec={specFaixaEtaria} email={{ tipo: "visoes_gerenciais" }} />
         </div>
         <table className="w-full text-sm mt-3">
           <thead className="bg-muted/40 text-xs text-muted-foreground">
@@ -322,7 +322,7 @@ function VisoesGerenciais() {
               Servidores no teto familiar
             </h2>
           </div>
-          <ExportarRelatorio spec={specTeto} />
+          <ExportarRelatorio spec={specTeto} email={{ tipo: "visoes_gerenciais" }} />
         </div>
         <p className="text-xs text-muted-foreground mb-4">
           Teto familiar vigente: {formatCurrency(regrasProSaude.tetoFamiliar)} — posição atual do

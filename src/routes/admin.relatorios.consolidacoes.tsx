@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { versaoDeSnapshot } from "@/lib/email-relatorios";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { ExportarRelatorio } from "@/components/ExportarRelatorio";
@@ -102,7 +103,7 @@ function Detalhe({ snap, aba, setAba, onVoltar }: { snap: SnapshotConsolidacaoRe
             </button>
           ))}
         </div>
-        <ExportarRelatorio spec={spec} />
+        <ExportarRelatorio spec={spec} email={{ tipo: "ressarcimento_meses_anteriores", versao: versaoDeSnapshot(snap, formatCompetencia(snap.ciclo)) }} />
       </div>
       <section className="bg-card rounded-xl border border-border overflow-x-auto">
         <table className="w-full text-sm">

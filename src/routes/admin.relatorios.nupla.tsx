@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { BotaoEnviarEmail } from "@/components/BotaoEnviarEmail";
 import { useMemo, useState } from "react";
 import { ChevronLeft, FileCheck2, FileSpreadsheet, FileText, History, Loader2, X } from "lucide-react";
 import { getAdminRole } from "@/components/AdminLayout";
@@ -104,6 +105,7 @@ function HistoricoEmissoesNupla({ emissoes, onFechar }: { emissoes: EmissaoNupla
                   <button type="button" style={botaoAcao} onClick={() => setVer(ver?.id === e.id ? null : e)}>Visualizar</button>
                   <button type="button" style={botaoAcao} onClick={() => baixar(e, "pdf")}>PDF</button>
                   <button type="button" style={botaoAcao} onClick={() => baixar(e, "xlsx")}>Excel</button>
+                  <BotaoEnviarEmail tipo="nupla" spec={() => specNuplaEmissao(e)} rotulo="E-mail" style={botaoAcao} className="inline-flex items-center gap-1.5" />
                 </span>
               </li>
             ))}
@@ -201,6 +203,7 @@ function RelatorioNupla() {
           <span style={{ fontSize: 12, fontWeight: 600, color: V.muted }}>Relatório principal:</span>
           <BotaoExportar tipo="pdf" rotulo="Exportar PDF" ocupado={gerando === "p-pdf"} onClick={() => exportar("p-pdf", "pdf", false)} />
           <BotaoExportar tipo="xlsx" rotulo="Exportar Excel" ocupado={gerando === "p-xlsx"} onClick={() => exportar("p-xlsx", "xlsx", false)} />
+          <BotaoEnviarEmail tipo="nupla" spec={() => specNuplaPrincipal(periodo)} style={botaoAcao} className="inline-flex items-center gap-1.5" />
           <button type="button" className="gd-opt" onClick={() => setConfirmandoEmissao(true)} style={{ ...botaoAcao, height: 40, display: "inline-flex", alignItems: "center", gap: 6 }}><FileCheck2 size={14} /> Emitir relatório</button>
           <button type="button" className="gd-opt" onClick={() => setHistoricoAberto(true)} style={{ ...botaoAcao, height: 40, display: "inline-flex", alignItems: "center", gap: 6 }}><History size={14} /> Histórico de emissões ({num(emissoes.length)})</button>
         </div>
@@ -314,6 +317,7 @@ function RelatorioNupla() {
               </label>
               <BotaoExportar tipo="pdf" rotulo="Detalhamento PDF" ocupado={gerando === "b-pdf"} onClick={() => exportar("b-pdf", "pdf", true)} />
               <BotaoExportar tipo="xlsx" rotulo="Detalhamento Excel" ocupado={gerando === "b-xlsx"} onClick={() => exportar("b-xlsx", "xlsx", true)} />
+              <BotaoEnviarEmail tipo="nupla" spec={() => specNuplaBimestre(periodo, bimSel)} rotulo="Enviar detalhamento" style={botaoAcao} className="inline-flex items-center gap-1.5" />
             </div>
           </div>
           <div style={{ overflowX: "auto" }}>

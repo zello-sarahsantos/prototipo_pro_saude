@@ -1,4 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { EmissoesAprovadosGerencia } from "@/components/EmissoesAprovadosGerencia";
+import { referenciaRessarcimento } from "@/lib/aprovados-gerencia-emissao";
+import { BotaoEnviarEmail } from "@/components/BotaoEnviarEmail";
+import { versaoDeSnapshot } from "@/lib/email-relatorios";
+import type { SnapshotConsolidacaoRetroativo } from "@/lib/prosaude-storage";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { ExportarRelatorio } from "@/components/ExportarRelatorio";
@@ -124,10 +129,14 @@ function Consolidacao() {
     tituloExtra: "prévia",
   });
 
+  // Fase 3 (HU01) — consolidação recém-gerada: "Enviar por e-mail" ao final da emissão, sem recálculo.
+  const [snapEmitido, setSnapEmitido] = useState<SnapshotConsolidacaoRetroativo | null>(null);
+
   function gerar() {
     setMsg("");
     try {
       const snap = consolidarCiclo(responsavel, undefined, [...selecionadas]);
+      setSnapEmitido(snap);
       setMsg(`Relatório nº ${snap.sequencia} — ${formatCompetencia(snap.ciclo)} gerado: ${snap.linhas.length} competência(s), ${formatCurrency(snap.linhas.reduce((t, l) => t + l.valorRessarcir, 0))}. Já está no Histórico.`);
       setSelecionadas(new Set());
       setVersao((v) => v + 1);
@@ -197,7 +206,7 @@ function Consolidacao() {
         </button>
         <button onClick={() => setSelecionadas(new Set())} disabled={escolhidas.length === 0} className="text-xs font-medium border border-border rounded-md px-3 py-1.5 hover:bg-muted disabled:opacity-50">Limpar seleção</button>
         <div className="ml-auto flex items-center gap-2">
-          <ExportarRelatorio spec={specPrevia} rotulo="Exportar prévia" />
+          <ExportarRelatorio spec={specPrevia} rotulo="Exportar prévia" email={{ tipo: "ressarcimento_meses_anteriores" }} />
           <button
             onClick={() => setConfirmando(true)}
             disabled={escolhidas.length === 0}
@@ -212,6 +221,27 @@ function Consolidacao() {
         <p className="text-sm rounded-lg bg-muted/60 p-3" role="status">
           {msg} <Link to="/admin/relatorios/consolidacoes" className="text-primary hover:underline">Ver no Histórico</Link>
         </p>
+      )}
+      {snapEmitido && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Enviar a versão registrada por e-mail:</span>
+          {(["ativo", "inativo"] as const).map((g) => (
+            <BotaoEnviarEmail
+              key={g}
+              tipo="ressarcimento_meses_anteriores"
+              rotulo={g === "ativo" ? "Ativos" : "Inativos"}
+              versao={versaoDeSnapshot(snapEmitido, formatCompetencia(snapEmitido.ciclo))}
+              spec={() =>
+                montarSpecConsolidacao({
+                  linhas: snapEmitido.linhas,
+                  grupo: g,
+                  filtrosAplicados: [`Relatório nº ${snapEmitido.sequencia} — ${formatCompetencia(snapEmitido.ciclo)}`, `Gerada em ${new Date(snapEmitido.geradoEm).toLocaleString("pt-BR")} por ${snapEmitido.responsavel}`],
+                  nomeArquivoBase: `pro-saude_ressarcimento_meses_anteriores_consolidacao_${snapEmitido.ciclo}_n${snapEmitido.sequencia}_${g === "ativo" ? "ativos" : "inativos"}`,
+                })
+              }
+            />
+          ))}
+        </div>
       )}
 
       {situacao.retidasPorCadastro.length > 0 && (
@@ -275,12 +305,13 @@ function Consolidacao() {
       <section className="space-y-2" aria-labelledby="titulo-excecoes">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="titulo-excecoes" className="text-base font-semibold">Aprovado pelo gerente (relatório separado)</h2>
-          <ExportarRelatorio spec={specExcecoes} />
+          <ExportarRelatorio spec={specExcecoes} email={{ tipo: "aprovados_gerencia_ressarcimento" }} />
         </div>
         <p className="text-xs text-muted-foreground">
           Competências aprovadas por exceção pela Gerência — não entram na Consolidação acima nem no relatório normal
           para o NURFI.
         </p>
+        <EmissoesAprovadosGerencia origem="ressarcimento" referencia={referenciaRessarcimento()} />
         <div className="bg-card rounded-xl border border-border overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-xs text-muted-foreground">

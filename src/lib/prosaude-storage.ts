@@ -44,6 +44,12 @@ export const PROSAUDE_STORAGE_KEYS = {
   massaDemoComplementares: "prosaude_massa_demo_complementares",
   /** Massa de demonstração da Fase 1 (reunião 24/11/2026) — `massa-demonstracao-fase1.ts`. */
   massaDemoFase1: "prosaude_massa_demo_fase1",
+  /** Fase 3 (HU01) — e-mail institucional (domínios/limite), modelos de e-mail e histórico de envios. */
+  emailConfiguracao: "prosaude_email_configuracao",
+  emailModelos: "prosaude_email_modelos",
+  emailEnvios: "prosaude_email_envios",
+  /** Fase 3 — emissões oficiais de "Aprovado pelo gerente" (pagamento e ressarcimento). */
+  emissoesAprovadosGerencia: "prosaude_emissoes_aprovados_gerencia",
   // Edição cadastral pela GERDAB (ficha do servidor): valores alterados (sobrepõem o cadastro-base) e trilha de alterações.
   servidorCadastroValores: "prosaude_servidor_cadastro_valores",
   servidorCadastroHistorico: "prosaude_servidor_cadastro_historico",

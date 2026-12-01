@@ -104,6 +104,10 @@
 
 - Nos campos de contrato do Primeiro Acesso, da Inclusão de Dependente (plano diferente) e da Mudança de Plano (novo plano e dependentes em "Passar para outro plano"), o anexo mostra a leitura simulada do contrato: valor informado × valor identificado como coberto, itens desconsiderados e alerta quando diferem. Não preenche nem bloqueia nada; sempre com o selo "Proposta em avaliação – GERDAB". Detalhes e liga/desliga em `docs/MODULO_PAGAMENTO.md`, seção 16.
 
+## 11. Fase 3 — "Enviar para meu e-mail" (Comprovante de Rendimentos)
+
+- Ao lado do download em PDF e Excel, o servidor pode enviar o comprovante do ano selecionado para o próprio e-mail cadastrado (exibido mascarado, não editável). Sem e-mail cadastrado, a opção fica desabilitada com orientação para Meus Dados. Envio simulado. É o único envio por e-mail do Portal do Servidor (HU01, RN006). Detalhes: `docs/MODULO_RELATORIOS.md`, seção 3.36.
+
 ---
 
 *Fim do documento.*

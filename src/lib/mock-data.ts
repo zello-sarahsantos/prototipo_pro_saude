@@ -760,6 +760,9 @@ export interface BeneficiarioPagamento {
    *  leitura do contrato no cadastro. Usado só para o alerta informativo "Difere da estimativa do
    *  contrato" no comprovante; nunca altera o cadastro nem a divergência cadastral (RN014). */
   valorContratoEstimado?: number;
+  /** Fase 3 (HU01) — e-mail cadastrado (fictício), só no Titular: destino do "Enviar para meu e-mail"
+   *  do Comprovante de Rendimentos. Ausente = opção desabilitada com orientação para Meus Dados. */
+  email?: string;
 }
 
 /**
@@ -770,7 +773,7 @@ export interface BeneficiarioPagamento {
  * para como editar estes registros e demonstrar os outros 2 padrões descritos pelo stakeholder.
  */
 export const beneficiariosPagamento: BeneficiarioPagamento[] = [
-  { id: 'ben-titular', nome: 'Carlos Eduardo Ramos', matricula: '50001', cpf: '111.222.333-44', parentesco: 'Titular', operadora: 'Assefaz', valorCadastrado: 420, situacao: 'ativo', modalidadePlano: 'individual_familiar', valorContratoEstimado: 420 },
+  { id: 'ben-titular', nome: 'Carlos Eduardo Ramos', matricula: '50001', cpf: '111.222.333-44', parentesco: 'Titular', operadora: 'Assefaz', valorCadastrado: 420, situacao: 'ativo', modalidadePlano: 'individual_familiar', valorContratoEstimado: 420, email: 'carlos.ramos@email-demo.gov.br' },
   { id: 'ben-conjuge', nome: 'Marina Ramos', parentesco: 'Cônjuge', operadora: 'Assefaz', valorCadastrado: 310, situacao: 'ativo', modalidadePlano: 'individual_familiar', valorContratoEstimado: 300 },
   { id: 'ben-filho', nome: 'Pedro Ramos', parentesco: 'Filho', operadora: 'Assefaz', valorCadastrado: 310, situacao: 'ativo', modalidadePlano: 'individual_familiar', associacao: 'Assetran' },
 ];

@@ -2,6 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, FileClock } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatCompetencia } from "@/lib/mock-data";
+import { BotaoEnviarEmail } from "@/components/BotaoEnviarEmail";
+import type { VersaoOficialEnvio } from "@/lib/email-relatorios";
+
+/** Fase 3 (HU01) — versão oficial registrada da emissão, enviada por e-mail sem recálculo. */
+const versaoEmissao = (e: { numero: number; geradoEm: string; responsavel: string; competenciaReferencia: string }): VersaoOficialEnvio => ({
+  numero: e.numero,
+  geradoEm: e.geradoEm,
+  responsavel: e.responsavel,
+  rotulo: `Relatório ${e.numero} — ${formatCompetencia(e.competenciaReferencia)}`,
+});
 import { useRetornoDeFoco } from "@/lib/use-retorno-foco";
 import { proximoNumeroEmissao } from "@/lib/emissoes-relatorio";
 import { ROTULO_VINCULO, useRegistrosAlteracoes } from "@/lib/relatorio-alteracoes";
@@ -325,6 +335,7 @@ export function FluxoEmissao({ competencia, pagamento: pagamentoDoRelatorio, res
                     <button type="button" onClick={() => baixarEmissao(emitida, "xlsx")} className={`${BTN_CONTORNO} w-full`}>
                       Baixar Excel
                     </button>
+                    <BotaoEnviarEmail tipo="alteracoes" spec={() => montarSpecEmissao(emitida)} versao={versaoEmissao(emitida)} className={`${BTN_CONTORNO} w-full inline-flex items-center justify-center gap-2`} />
                     <button type="button" onClick={() => { onFechar(); onAbrirHistorico(); }} className={`${BTN_SECUNDARIO} w-full`}>
                       <FileClock className="h-4 w-4" /> Consultar histórico
                     </button>
@@ -447,6 +458,7 @@ export function HistoricoEmissoes({ competencia, onFechar }: { competencia: stri
             <button type="button" onClick={() => baixarEmissao(ver, "xlsx")} className={BTN_CONTORNO}>
               Excel
             </button>
+            <BotaoEnviarEmail tipo="alteracoes" spec={() => montarSpecEmissao(ver)} versao={versaoEmissao(ver)} className={`${BTN_CONTORNO} inline-flex items-center gap-2`} />
             <button type="button" onClick={() => setVer(null)} className={BTN_PRIMARIO}>
               Voltar ao histórico
             </button>
@@ -494,6 +506,7 @@ export function HistoricoEmissoes({ competencia, onFechar }: { competencia: stri
                   <button type="button" onClick={() => baixarEmissao(e, "xlsx")} className={BTN_CONTORNO} aria-label={`Baixar Excel do Relatório ${e.numero}`}>
                     Excel
                   </button>
+                  <BotaoEnviarEmail tipo="alteracoes" spec={() => montarSpecEmissao(e)} versao={versaoEmissao(e)} rotulo="E-mail" className={`${BTN_CONTORNO} inline-flex items-center gap-1.5`} />
                 </div>
               </li>
             ))}

@@ -1467,6 +1467,10 @@ Origem: Fase 2 do pedido de atualização do protótipo (reunião de 24/11/2026)
 - **GERDAB — Comprovantes:** cenário IOF da Marina (Nov/2026): resumo 86% e badge "Difere da estimativa do contrato"; envio do Carlos com `divergente` no nome: "Valor difere do cadastro" (justificativa pela RN014) e, se o elegível diferir de R$ 420,00, também o badge da estimativa.
 - **Desligar:** `PROPOSTAS_EM_AVALIACAO` com `false` → telas como na Fase 1.
 
+## 17. Fase 3 — emissão oficial de "Aprovado pelo gerente" e envio por e-mail
+
+- A aba "Aprovado pelo gerente" do Fechamento e a seção equivalente do ressarcimento de meses anteriores passaram a ter **emissão oficial**: "Emitir relatório" (Analista e Gerência), snapshot imutável (número, data/hora, responsável), numeração própria por competência (pagamento) e por ciclo (ressarcimento), separada do Fechamento normal, sem duplicidade de registros, "Emissões anteriores" e "Enviar por e-mail" a partir do snapshot. Isso resolve a pendência registrada em 15.7. Detalhes do envio por e-mail (HU01): `docs/MODULO_RELATORIOS.md`, seção 3.36.
+
 ---
 
 *Fim do documento.*

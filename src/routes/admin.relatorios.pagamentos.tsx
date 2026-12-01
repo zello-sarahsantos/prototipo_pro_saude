@@ -1,4 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { EmissoesAprovadosGerencia } from "@/components/EmissoesAprovadosGerencia";
+import { BotaoEnviarEmail } from "@/components/BotaoEnviarEmail";
+import { versaoDeSnapshot } from "@/lib/email-relatorios";
+import { montarSpecFechamentoSnapshot } from "@/lib/fechamento-export";
+import type { SnapshotFechamentoPagamento } from "@/lib/prosaude-storage";
 import { garantirMassaDemonstracaoFase1 } from "@/lib/massa-demonstracao-fase1";
 import { useEffect, useMemo, useState } from "react";
 import { XCircle, HelpCircle, Lock, Unlock, ExternalLink, X, Building2, ListTree, CalendarClock, FileClock, FileOutput } from "lucide-react";
@@ -146,6 +151,8 @@ function FechamentoDePagamento() {
     [competencia, statusFechamento.fechada, versaoMassa],
   );
   const [mensagemRelatorio, setMensagemRelatorio] = useState<string | null>(null);
+  // Fase 3 (HU01) — snapshot recém-gerado: "Enviar por e-mail" ao final da emissão, sem recálculo.
+  const [snapshotEmitido, setSnapshotEmitido] = useState<SnapshotFechamentoPagamento | null>(null);
 
   function handleGerarRelatorio() {
     const adimplentesAptos = registrosDisponiveis.filter((r) => r.classificacao === "adimplente").length;
@@ -160,6 +167,7 @@ function FechamentoDePagamento() {
     try {
       const snapshot = gerarRelatorioFechamento(competencia, fechadoPorReferencia);
       setMensagemRelatorio(`Relatório nº ${snapshot.sequencia} de ${formatCompetencia(competencia)} gerado com sucesso.`);
+      setSnapshotEmitido(snapshot);
       // `versaoMassa`, não `forceUpdate`: `registrosDisponiveis` (e o próprio `snapshot` recém-criado
       // não devem mais aparecer como disponíveis) depende de `versaoMassa` para recomputar.
       setVersaoMassa((v) => v + 1);
@@ -481,6 +489,32 @@ function FechamentoDePagamento() {
         {mensagemRelatorio && (
           <p className="text-xs text-status-aprovado-fg mt-2">{mensagemRelatorio}</p>
         )}
+        {snapshotEmitido && snapshotEmitido.competencia === competencia && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Enviar a versão registrada por e-mail:</span>
+            {(["adimplente", "inadimplente"] as const).map((c) => (
+              <BotaoEnviarEmail
+                key={c}
+                tipo="fechamento_pagamento"
+                rotulo={c === "adimplente" ? "Adimplentes" : "Inadimplentes"}
+                versao={versaoDeSnapshot(snapshotEmitido, formatCompetencia(snapshotEmitido.competencia))}
+                spec={() =>
+                  montarSpecFechamentoSnapshot({
+                    linhas: snapshotEmitido.linhas,
+                    classificacao: c,
+                    competencia: snapshotEmitido.competencia,
+                    sequencia: snapshotEmitido.sequencia,
+                    filtrosAplicados: [
+                      `Relatório nº ${snapshotEmitido.sequencia} — ${formatCompetencia(snapshotEmitido.competencia)}`,
+                      `Gerado em ${new Date(snapshotEmitido.geradoEm).toLocaleString("pt-BR")} por ${snapshotEmitido.responsavel}`,
+                    ],
+                    nomeArquivoBase: `pro-saude_fechamento_pagamento_${snapshotEmitido.competencia}_n${snapshotEmitido.sequencia}_${c === "adimplente" ? "adimplentes" : "inadimplentes"}`,
+                  })
+                }
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Abas */}
@@ -507,10 +541,10 @@ function FechamentoDePagamento() {
             </button>
           ))}
         </div>
-        {tab === "adimplente" && <ExportarRelatorio spec={specAdimplentes} />}
-        {tab === "inadimplente" && <ExportarRelatorio spec={specInadimplentes} />}
-        {tab === "requer_analise" && <ExportarRelatorio spec={specRequerAnalise} />}
-        {tab === "aprovado_gerencia" && <ExportarRelatorio spec={specAprovadosGerencia} />}
+        {tab === "adimplente" && <ExportarRelatorio spec={specAdimplentes} email={{ tipo: "fechamento_pagamento" }} />}
+        {tab === "inadimplente" && <ExportarRelatorio spec={specInadimplentes} email={{ tipo: "fechamento_pagamento" }} />}
+        {tab === "requer_analise" && <ExportarRelatorio spec={specRequerAnalise} email={{ tipo: "fechamento_pagamento" }} />}
+        {tab === "aprovado_gerencia" && <ExportarRelatorio spec={specAprovadosGerencia} email={{ tipo: "aprovados_gerencia_pagamento" }} />}
       </div>
 
       {/* Filtro Todos | Ativos | Inativos */}
@@ -537,6 +571,9 @@ function FechamentoDePagamento() {
               Pagamentos aprovados por exceção pela Gerência — ficam fora de Adimplentes/Inadimplentes e do relatório
               normal para o NURFI. Total: {formatCurrency(resumo.valorTotalAprovadosGerencia)}.
             </p>
+            <div className="px-4 pt-3">
+              <EmissoesAprovadosGerencia origem="pagamento" referencia={competencia} />
+            </div>
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-xs text-muted-foreground">
                 <tr>

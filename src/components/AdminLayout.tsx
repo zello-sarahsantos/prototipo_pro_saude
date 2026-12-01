@@ -12,8 +12,7 @@ import {
   FileCheck,
   BarChart3,
   RefreshCcw,
-  Handshake,
-} from "lucide-react";
+  Handshake, SlidersHorizontal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AdminNotificationBell } from "@/components/AdminNotificationBell";
 import { AlternarTema } from "@/components/AlternarTema";
@@ -35,6 +34,8 @@ const baseItems = [
   { to: "/admin/negociacoes", icon: Handshake, label: "Negociações" },
   { to: "/admin/relatorios", icon: BarChart3, label: "Relatórios" },
   { to: "/admin/carga-inicial", icon: Upload, label: "Carga Inicial" },
+  // Fase 3 (HU01) — modelos de e-mail: Analista e Gerência.
+  { to: "/admin/configuracoes", icon: SlidersHorizontal, label: "Configurações" },
 ];
 
 export function getAdminRole() {
