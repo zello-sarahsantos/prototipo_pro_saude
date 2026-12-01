@@ -27,6 +27,7 @@ import { getOrigemComprovacaoServidorLogado } from "@/lib/origem-comprovacao";
 import { getExtratoServidor } from "@/lib/fechamento-pagamento";
 import { ComprovacaoPelaAssociacaoAviso } from "@/components/ComprovacaoPelaAssociacaoAviso";
 import { AvisoComplementacaoRetroativa, RessarcimentoRetroativoBloco } from "@/components/RessarcimentoRetroativoBloco";
+import { garantirMassaDemonstracaoFase1 } from "@/lib/massa-demonstracao-fase1";
 
 export const Route = createFileRoute("/servidor/pagamentos/")({
   component: PagamentosHome,
@@ -42,6 +43,11 @@ function PagamentosHome() {
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const historicoId = useId();
 
+  // DEMONSTRAÇÃO DO PROTÓTIPO (Fase 1): semeia o envio "Aguardando sua conferência" — não é comportamento de produção.
+  useEffect(() => {
+    garantirMassaDemonstracaoFase1();
+    setRefreshKey((k) => k + 1);
+  }, []);
   const comprovantes = useMemo(() => getComprovantesUnificados(), [refreshKey]);
   // Fase 1 — leitura da IA em segundo plano: enquanto houver comprovante "em análise" pela IA,
   // relê a lista periodicamente para mostrar "Aguardando sua conferência" assim que a leitura

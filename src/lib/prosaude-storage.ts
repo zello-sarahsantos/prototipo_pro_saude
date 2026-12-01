@@ -42,6 +42,8 @@ export const PROSAUDE_STORAGE_KEYS = {
   negociacoesEmissoes: "prosaude_negociacoes_emissoes_ressarcimento",
   // Massa demonstrativa das solicitações documentais complementares (Requerimentos da Associação e Comprovantes).
   massaDemoComplementares: "prosaude_massa_demo_complementares",
+  /** Massa de demonstração da Fase 1 (reunião 24/11/2026) — `massa-demonstracao-fase1.ts`. */
+  massaDemoFase1: "prosaude_massa_demo_fase1",
   // Edição cadastral pela GERDAB (ficha do servidor): valores alterados (sobrepõem o cadastro-base) e trilha de alterações.
   servidorCadastroValores: "prosaude_servidor_cadastro_valores",
   servidorCadastroHistorico: "prosaude_servidor_cadastro_historico",

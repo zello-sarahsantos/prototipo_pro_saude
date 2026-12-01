@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { garantirMassaDemonstracaoFase1 } from "@/lib/massa-demonstracao-fase1";
 import { useEffect, useMemo, useState } from "react";
 import { XCircle, HelpCircle, Lock, Unlock, ExternalLink, X, Building2, ListTree, CalendarClock, FileClock, FileOutput } from "lucide-react";
 import { garantirPlanilhaExemplo } from "@/lib/planilhas-associacao";
@@ -91,6 +92,7 @@ function FechamentoDePagamento() {
   const [versaoMassa, setVersaoMassa] = useState(0);
   useEffect(() => {
     garantirPlanilhaExemplo();
+    garantirMassaDemonstracaoFase1(); // DEMONSTRAÇÃO (Fase 1)
     setVersaoMassa((v) => v + 1);
   }, []);
   // Drill-down da composição do grupo familiar ("Detalhes") — reaproveita `composicaoGrupo`, já

@@ -4,6 +4,7 @@ import { formatCompetencia } from "@/lib/mock-data";
 import { getDataReferencia } from "@/lib/dias-uteis";
 import { garantirMassaDemonstracaoRetroativos } from "@/lib/massa-demonstracao";
 import { garantirMassaDemonstracaoComplementares } from "@/lib/massa-demonstracao-complementares";
+import { garantirMassaDemonstracaoFase1 } from "@/lib/massa-demonstracao-fase1";
 import { getDadosDashboard } from "@/lib/dashboard-gerdab-dados";
 import { getCompetenciaVigente, getCompetenciasDashboard, getSituacaoFechamentoCompetencia } from "@/lib/dashboard-gerdab";
 import { RequerAcao } from "@/components/dashboard-gerdab/RequerAcao";
@@ -37,6 +38,7 @@ function Dashboard() {
   useEffect(() => {
     garantirMassaDemonstracaoRetroativos();
     garantirMassaDemonstracaoComplementares();
+    garantirMassaDemonstracaoFase1(); // DEMONSTRAÇÃO (Fase 1)
     setVersao((v) => v + 1);
   }, []);
 

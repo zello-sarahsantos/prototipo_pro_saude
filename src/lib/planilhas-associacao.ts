@@ -267,6 +267,12 @@ export function getRegistrosValidosExemplo(associacao: string): RegistroPlanilha
   return getRegistrosPlanilhaExemplo(associacao).filter((r) => r.status !== "não_elegível");
 }
 
+/** Só os registros "válido" do exemplo — usado nas planilhas de demonstração já decididas
+ *  (concluída/recusada), que não devem ganhar linha "Com atenção". */
+function getRegistrosSomenteValidosExemplo(associacao: string): RegistroPlanilhaAssociacao[] {
+  return getRegistrosPlanilhaExemplo(associacao).filter((r) => r.status === "válido");
+}
+
 /** Linhas que a GERDAB (Analista ou Gerência) pode considerar na conferência: válidas e "Com
  *  atenção" (Fase 1). "Não elegível" nunca é selecionável. */
 export function linhaPodeSerConsiderada(r: Pick<RegistroPlanilhaAssociacao, "status">): boolean {
@@ -468,28 +474,30 @@ export function garantirPlanilhaExemplo() {
   //    titular sozinho (sem dependente válido) e Roberto Santos é um grupo com titular + 2 dependentes
   //    válidos (Sandra, Bruno) — massa pronta para testar ao vivo "titular sozinho", "titular + todos os
   //    dependentes aprovados" e "grupo com seleção parcial" (ex.: manter Roberto e Sandra, desmarcar Bruno).
-  enviarPlanilhaAssociacao("Assetran", competenciaAtual, getRegistrosValidosExemplo("Assetran"));
+  enviarPlanilhaAssociacao("Assetran", competenciaAtual, getRegistrosSomenteValidosExemplo("Assetran"));
 
   // 2) ASSEFAZ — análise já CONCLUÍDA: Maria Oliveira com o titular aprovado e a dependente Beatriz
   //    DESMARCADA (índice 1 fora da seleção) e Patrícia Costa (titular sozinha, sem dependente válido)
   //    aprovada — demonstra o efeito no Fechamento (Maria some com o valor só dela) e o histórico de uma
   //    análise já concluída, sem precisar de nenhuma ação na tela.
-  enviarPlanilhaAssociacao("Assefaz", competenciaAtual, getRegistrosValidosExemplo("Assefaz"));
+  enviarPlanilhaAssociacao("Assefaz", competenciaAtual, getRegistrosSomenteValidosExemplo("Assefaz"));
   confirmarAnaliseFinanceira("Assefaz", competenciaAtual, [0, 2], R);
 
   // 3) ASSEFAZ, competência anterior — planilha RECUSADA (com justificativa): estado definitivo negativo,
   //    sem conferência financeira (continua fora do escopo deste refinamento).
   const anterior2 = proximaCompetenciaAnterior(proximaCompetenciaAnterior(competenciaAtual));
-  enviarPlanilhaAssociacao("Assefaz", anterior2, getRegistrosValidosExemplo("Assefaz"));
+  enviarPlanilhaAssociacao("Assefaz", anterior2, getRegistrosSomenteValidosExemplo("Assefaz"));
   decidirPlanilhaAssociacao("Assefaz", anterior2, { status: "negada", justificativa: "Planilha com valores divergentes dos boletos; reenviar após conferência com a operadora.", decididoPor: R });
 
   // 4) ASSETRAN, competência anterior — planilha ainda EM ANÁLISE (sem decisão definitiva), para demonstrar
-  //    a tela antes de qualquer conferência.
+  //    a tela antes de qualquer conferência. Fase 1 (reunião 24/11/2026): traz a linha "Com atenção" do
+  //    exemplo (Roberto Santos, dependente sem nome — dado fictício), que segue para a GERDAB decidir.
   enviarPlanilhaAssociacao("Assetran", proximaCompetenciaAnterior(competenciaAtual), getRegistrosValidosExemplo("Assetran"));
 }
 
 /** Versão da massa de planilhas: mudar força a reinicialização da demonstração (protótipo). */
-const VERSAO_MASSA_PLANILHAS = "4";
+// v5 (Fase 1): linha "Com atenção" só na planilha em análise da competência anterior.
+const VERSAO_MASSA_PLANILHAS = "5";
 
 function proximaCompetenciaAnterior(comp: string): string {
   const [a, m] = comp.split("-").map(Number);

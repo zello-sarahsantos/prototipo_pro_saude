@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { garantirMassaDemonstracaoFase1 } from "@/lib/massa-demonstracao-fase1";
 import { useEffect, useMemo, useState } from "react";
 import {
   X,
@@ -199,6 +200,7 @@ function Comprovantes() {
   // `garantirExemploDocumentoEmAnalise`, idempotente) e lê as planilhas já persistidas.
   useEffect(() => {
     garantirPlanilhaExemplo();
+    garantirMassaDemonstracaoFase1(); // DEMONSTRAÇÃO (Fase 1)
     setRefreshKey((k) => k + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

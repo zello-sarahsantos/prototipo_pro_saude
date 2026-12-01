@@ -20,12 +20,13 @@
  * pendente; divergência (Pago > Devido); documentos de vários tipos; dependente na composição;
  * mais de uma competência por titular; correção de Mês/Ano e complemento de Observação na trilha.
  */
-import { analistaReferencia, gerenteReferencia } from "./mock-data";
+import { analistaReferencia, gerenteMatriculaReferencia, gerenteReferencia } from "./mock-data";
 import { PROSAUDE_STORAGE_KEYS, saveConsolidacoesRetroativo } from "./prosaude-storage";
 import { registrarPlanilhaOriginal } from "./planilha-retroativa";
 import { enviarComplementacao, getSituacaoConsolidacao, marcarNotificacoesLidas, solicitarComplementacao } from "./retroativo-fluxo";
 import {
   aprovarCompetencia,
+  aprovarPorExcecaoRetroativo,
   complementarObservacao,
   corrigirMesAnoPagamento,
   criarSolicitacaoRetroativa,
@@ -48,7 +49,8 @@ function apurar(s: SolicitacaoRetroativa, comp: string, pago: number, devido: nu
 }
 
 /** Versão da massa: mudar força a reinicialização da demonstração do Retroativo (protótipo). */
-const VERSAO_MASSA = "5";
+// v6 (Fase 1, 24/11/2026): + competência "Aprovado pelo gerente" (aprovação por exceção) de titular fictício.
+const VERSAO_MASSA = "6";
 
 export function garantirMassaDemonstracaoRetroativos() {
   if (typeof window === "undefined") return;
@@ -250,6 +252,28 @@ export function garantirMassaDemonstracaoRetroativos() {
       },
     ],
   }); // sem apuração: aguardando conferência da GERDAB
+
+  /* ── Fase 1 (reunião 24/11/2026) — DEMONSTRAÇÃO de "Aprovado pelo gerente" ─────────────────────────
+   * Titular fictício (Lúcia Ferraz). A competência foi não autorizada pelo Analista e depois aprovada por
+   * exceção pela Gerência (justificativa, nome, matrícula, data/hora) — sai da Consolidação normal e
+   * aparece na seção "Aprovado pelo gerente" do relatório de meses anteriores. */
+  const lucia = criarSolicitacaoRetroativa({
+    origem: "individual",
+    cpfTitular: "901.234.567-80",
+    nomeTitular: "Lúcia Ferraz (demonstração)",
+    motivo: "inclusao_dependente",
+    justificativa: "Dependente incluída no plano sem o auxílio correspondente — dado demonstrativo.",
+    competencias: [{ competenciaReferencia: "2026-02", documentos: [{ nome: "comprovante_fevereiro_lucia_demo.pdf", tipo: "comprovante_pagamento" }] }],
+  });
+  apurar(lucia, "2026-02", 500, 700, true);
+  negarCompetencia(lucia.id, "2026-02", "Comprovante em nome de terceiro (cônjuge) — demonstração.", A);
+  aprovarPorExcecaoRetroativo(
+    lucia.id,
+    "2026-02",
+    "Pagamento feito pelo cônjuge, titular do contrato; aceito pela Gerência — demonstração.",
+    G,
+    gerenteMatriculaReferencia,
+  );
 
   /* ── Histórico: duas consolidações NURFI já geradas (snapshots imutáveis) ───────────────────────
    * Montadas a partir do que está autorizado e apto; o restante (Fernanda Nov/2025 e Patrícia Abr/2026)
