@@ -489,32 +489,32 @@ function FechamentoDePagamento() {
         {mensagemRelatorio && (
           <p className="text-xs text-status-aprovado-fg mt-2">{mensagemRelatorio}</p>
         )}
-        {snapshotEmitido && snapshotEmitido.competencia === competencia && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Enviar a versão registrada por e-mail:</span>
-            {(["adimplente", "inadimplente"] as const).map((c) => (
+        {snapshotEmitido && snapshotEmitido.competencia === competencia && (() => {
+          // Fase 3 (ajuste) — um único e-mail com os anexos das duas abas da versão registrada.
+          const specDaAba = (c: "adimplente" | "inadimplente") =>
+            montarSpecFechamentoSnapshot({
+              linhas: snapshotEmitido.linhas,
+              classificacao: c,
+              competencia: snapshotEmitido.competencia,
+              sequencia: snapshotEmitido.sequencia,
+              filtrosAplicados: [
+                `Relatório nº ${snapshotEmitido.sequencia} — ${formatCompetencia(snapshotEmitido.competencia)}`,
+                `Gerado em ${new Date(snapshotEmitido.geradoEm).toLocaleString("pt-BR")} por ${snapshotEmitido.responsavel}`,
+              ],
+              nomeArquivoBase: `pro-saude_fechamento_pagamento_${snapshotEmitido.competencia}_n${snapshotEmitido.sequencia}_${c === "adimplente" ? "adimplentes" : "inadimplentes"}`,
+            });
+          return (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted-foreground">Enviar a versão registrada (Adimplentes e Inadimplentes, no mesmo e-mail):</span>
               <BotaoEnviarEmail
-                key={c}
                 tipo="fechamento_pagamento"
-                rotulo={c === "adimplente" ? "Adimplentes" : "Inadimplentes"}
                 versao={versaoDeSnapshot(snapshotEmitido, formatCompetencia(snapshotEmitido.competencia))}
-                spec={() =>
-                  montarSpecFechamentoSnapshot({
-                    linhas: snapshotEmitido.linhas,
-                    classificacao: c,
-                    competencia: snapshotEmitido.competencia,
-                    sequencia: snapshotEmitido.sequencia,
-                    filtrosAplicados: [
-                      `Relatório nº ${snapshotEmitido.sequencia} — ${formatCompetencia(snapshotEmitido.competencia)}`,
-                      `Gerado em ${new Date(snapshotEmitido.geradoEm).toLocaleString("pt-BR")} por ${snapshotEmitido.responsavel}`,
-                    ],
-                    nomeArquivoBase: `pro-saude_fechamento_pagamento_${snapshotEmitido.competencia}_n${snapshotEmitido.sequencia}_${c === "adimplente" ? "adimplentes" : "inadimplentes"}`,
-                  })
-                }
+                spec={() => specDaAba("adimplente")}
+                anexosExtras={() => [specDaAba("inadimplente") as never]}
               />
-            ))}
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* Abas */}

@@ -316,6 +316,10 @@ export interface EnvioEmail {
   reenvioDe?: string;
   /** Spec serializada para permitir reenviar exatamente o mesmo conteúdo a partir do histórico. */
   specSerializada?: string;
+  /** Anexos adicionais do mesmo e-mail (ex.: Fechamento — Adimplentes + Inadimplentes), serializados. */
+  anexosExtrasSerializados?: string[];
+  /** Títulos de todos os anexos do e-mail (principal + adicionais). */
+  titulosAnexos?: string[];
 }
 
 export function getEnviosEmail(): EnvioEmail[] {
@@ -336,6 +340,8 @@ export function quantidadeDeRegistros<T>(spec: RelatorioExportSpec<T>): number {
 export interface PedidoEnvio<T> {
   tipo: TipoRelatorioEmail;
   spec: RelatorioExportSpec<T>;
+  /** Anexos adicionais no MESMO e-mail (cada um gera seus arquivos no formato escolhido). */
+  anexosExtras?: RelatorioExportSpec<unknown>[];
   versao?: VersaoOficialEnvio;
   destinatarios: string[];
   copia: string[];
@@ -372,15 +378,18 @@ export async function enviarRelatorioPorEmail<T>(p: PedidoEnvio<T>): Promise<Res
     if (fora.length > 0) return { ok: false, bloqueio: "dominio", enderecos: fora };
   }
 
-  // Mesmo arquivo da exportação (tamanho real, para a regra do limite de anexo).
+  // Mesmo arquivo da exportação (tamanho real, para a regra do limite de anexo) — de cada anexo.
+  const todasSpecs: RelatorioExportSpec<unknown>[] = [p.spec as RelatorioExportSpec<unknown>, ...(p.anexosExtras ?? [])];
   let bytes = 0;
-  if (p.formato === "pdf" || p.formato === "ambos") {
-    const { buildRelatorioPdfBlob } = await import("./relatorio-export-pdf");
-    bytes += buildRelatorioPdfBlob(p.spec).size;
-  }
-  if (p.formato === "xlsx" || p.formato === "ambos") {
-    const { buildRelatorioXlsxBlob } = await import("./relatorio-export-xlsx");
-    bytes += (await buildRelatorioXlsxBlob(p.spec)).size;
+  for (const s of todasSpecs) {
+    if (p.formato === "pdf" || p.formato === "ambos") {
+      const { buildRelatorioPdfBlob } = await import("./relatorio-export-pdf");
+      bytes += buildRelatorioPdfBlob(s).size;
+    }
+    if (p.formato === "xlsx" || p.formato === "ambos") {
+      const { buildRelatorioXlsxBlob } = await import("./relatorio-export-xlsx");
+      bytes += (await buildRelatorioXlsxBlob(s)).size;
+    }
   }
   const tamanhoMb = bytes / (1024 * 1024);
   if (tamanhoMb > config.limiteAnexoMb) return { ok: false, bloqueio: "tamanho", tamanhoMb, limiteMb: config.limiteAnexoMb };
@@ -402,11 +411,13 @@ export async function enviarRelatorioPorEmail<T>(p: PedidoEnvio<T>): Promise<Res
     modeloId: p.modeloId,
     versao: p.versao,
     filtros: p.spec.filtrosAplicados,
-    quantidadeRegistros: quantidadeDeRegistros(p.spec),
+    quantidadeRegistros: todasSpecs.reduce((t, s) => t + quantidadeDeRegistros(s), 0),
     situacao: falhou ? "falhou" : p.reenvioDe ? "reenviado" : "enviado",
     motivoFalha: falhou ? "O serviço de e-mail recusou a entrega (simulação)." : undefined,
     reenvioDe: p.reenvioDe,
     specSerializada: serializarSpec(p.spec),
+    anexosExtrasSerializados: p.anexosExtras?.map((s) => serializarSpec(s)),
+    titulosAnexos: todasSpecs.map((s) => s.titulo),
   };
   gravar(PROSAUDE_STORAGE_KEYS.emailEnvios, anexarEvento(getEnviosEmail(), envio));
   return falhou ? { ok: false, falha: true, envio } : { ok: true, envio };
@@ -433,8 +444,16 @@ function serializarSpec<T>(spec: RelatorioExportSpec<T>): string {
 
 /** Reconstrói a spec congelada de um envio (reenvio a partir do histórico). */
 export function specDoEnvio(envio: EnvioEmail): RelatorioExportSpec<(string | number)[]> | undefined {
-  if (!envio.specSerializada) return undefined;
-  const bruto = JSON.parse(envio.specSerializada) as RelatorioExportSpec<(string | number)[]> & {
+  return envio.specSerializada ? desserializarSpec(envio.specSerializada) : undefined;
+}
+
+/** Anexos adicionais congelados de um envio (reenvio do mesmo e-mail completo). */
+export function anexosExtrasDoEnvio(envio: EnvioEmail): RelatorioExportSpec<(string | number)[]>[] {
+  return (envio.anexosExtrasSerializados ?? []).map(desserializarSpec);
+}
+
+function desserializarSpec(serializada: string): RelatorioExportSpec<(string | number)[]> {
+  const bruto = JSON.parse(serializada) as RelatorioExportSpec<(string | number)[]> & {
     colunas: { header: string; tipo?: string; width?: number }[];
   };
   return {

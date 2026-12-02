@@ -14,6 +14,7 @@ import { EnviarRelatorioEmail } from "@/components/EnviarRelatorioEmail";
 export function BotaoEnviarEmail<T>({
   tipo,
   spec,
+  anexosExtras,
   versao,
   rotulo = "Enviar por e-mail",
   className,
@@ -22,6 +23,8 @@ export function BotaoEnviarEmail<T>({
   tipo: TipoRelatorioEmail;
   /** Função para montar a spec só no clique (telas que geram a spec sob demanda). */
   spec: RelatorioExportSpec<T> | (() => RelatorioExportSpec<T>);
+  /** Anexos adicionais do mesmo e-mail, montados no clique. */
+  anexosExtras?: () => RelatorioExportSpec<unknown>[];
   versao?: VersaoOficialEnvio;
   rotulo?: string;
   className?: string;
@@ -30,18 +33,22 @@ export function BotaoEnviarEmail<T>({
   const perfil = useAdminRole(null);
   const { pathname } = useLocation();
   const [specAberta, setSpecAberta] = useState<RelatorioExportSpec<T> | null>(null);
+  const [extras, setExtras] = useState<RelatorioExportSpec<unknown>[] | undefined>(undefined);
   if (!pathname.startsWith("/admin") || !ehPerfilGerdab(perfil)) return null;
   return (
     <>
       <button
         type="button"
-        onClick={() => setSpecAberta(typeof spec === "function" ? spec() : spec)}
+        onClick={() => {
+          setExtras(anexosExtras?.());
+          setSpecAberta(typeof spec === "function" ? spec() : spec);
+        }}
         className={className ?? "inline-flex items-center gap-2 border border-border rounded-md px-3 py-2 text-sm font-medium hover:bg-muted"}
         style={style}
       >
         <Mail className="h-4 w-4" /> {rotulo}
       </button>
-      {specAberta && <EnviarRelatorioEmail tipo={tipo} spec={specAberta} versao={versao} onFechar={() => setSpecAberta(null)} />}
+      {specAberta && <EnviarRelatorioEmail tipo={tipo} spec={specAberta} anexosExtras={extras} versao={versao} onFechar={() => setSpecAberta(null)} />}
     </>
   );
 }

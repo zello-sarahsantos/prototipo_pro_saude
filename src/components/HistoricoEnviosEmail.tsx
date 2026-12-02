@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { History, RotateCcw, X } from "lucide-react";
 import { EnviarRelatorioEmail } from "@/components/EnviarRelatorioEmail";
-import { TIPOS_RELATORIO_EMAIL, getEnviosEmail, specDoEnvio, type EnvioEmail, type TipoRelatorioEmail } from "@/lib/email-relatorios";
+import { TIPOS_RELATORIO_EMAIL, anexosExtrasDoEnvio, getEnviosEmail, specDoEnvio, type EnvioEmail, type TipoRelatorioEmail } from "@/lib/email-relatorios";
 
 const rotuloSituacao: Record<EnvioEmail["situacao"], string> = { enviado: "Enviado", falhou: "Falhou", reenviado: "Reenviado" };
 const corSituacao: Record<EnvioEmail["situacao"], string> = {
@@ -20,7 +20,7 @@ export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRel
   const [versao, setVersao] = useState(0);
   const [reenviando, setReenviando] = useState<EnvioEmail | null>(null);
   const envios = useMemo(
-    () => getEnviosEmail().filter((e) => e.tipo === tipo && (!titulo || e.titulo === titulo)).reverse(),
+    () => getEnviosEmail().filter((e) => e.tipo === tipo && (!titulo || e.titulo === titulo || e.titulosAnexos?.includes(titulo))).reverse(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tipo, titulo, versao],
   );
@@ -51,6 +51,7 @@ export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRel
                     <span className="font-medium">{new Date(e.dataHora).toLocaleString("pt-BR")} — {e.usuario} ({e.perfil})</span>
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${corSituacao[e.situacao]}`}>{rotuloSituacao[e.situacao]}</span>
                   </div>
+                  {e.titulosAnexos && e.titulosAnexos.length > 1 && <p className="text-muted-foreground">Anexos: {e.titulosAnexos.join(" · ")}</p>}
                   <p className="text-muted-foreground">Para: {e.destinatarios.join(", ")}{e.copia.length ? ` · Cópia: ${e.copia.join(", ")}` : ""}</p>
                   <p className="text-muted-foreground">
                     Formato: {e.formato === "ambos" ? "PDF e Excel" : e.formato === "pdf" ? "PDF" : "Excel"} · {e.versao ? `Versão: ${e.versao.rotulo}` : `Filtros: ${e.filtros.length ? e.filtros.join(" · ") : "Todos"}`} · {e.quantidadeRegistros} registro(s)
@@ -71,6 +72,7 @@ export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRel
         <EnviarRelatorioEmail
           tipo={reenviando.tipo}
           spec={specReenvio}
+          anexosExtras={anexosExtrasDoEnvio(reenviando) as never}
           versao={reenviando.versao}
           reenvioDe={reenviando.id}
           inicial={{ destinatarios: reenviando.destinatarios, copia: reenviando.copia, assunto: reenviando.assunto, mensagem: reenviando.mensagem, formato: reenviando.formato, modeloId: reenviando.modeloId }}

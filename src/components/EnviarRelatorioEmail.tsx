@@ -96,6 +96,7 @@ function CampoEmails({
 export function EnviarRelatorioEmail<T>({
   tipo,
   spec,
+  anexosExtras,
   versao,
   onFechar,
   inicial,
@@ -103,6 +104,8 @@ export function EnviarRelatorioEmail<T>({
 }: {
   tipo: TipoRelatorioEmail;
   spec: RelatorioExportSpec<T>;
+  /** Anexos adicionais no mesmo e-mail (ex.: Fechamento — Adimplentes + Inadimplentes). */
+  anexosExtras?: RelatorioExportSpec<unknown>[];
   versao?: VersaoOficialEnvio;
   onFechar: () => void;
   /** Reenvio a partir do histórico: destinatários/assunto/mensagem do envio original. */
@@ -115,11 +118,14 @@ export function EnviarRelatorioEmail<T>({
   const info = TIPOS_RELATORIO_EMAIL[tipo];
   const modelos = useMemo(() => modelosDoTipo(tipo), [tipo]);
   const geradoEm = useMemo(() => new Date(), []);
-  const quantidade = quantidadeDeRegistros(spec);
+  const todosAnexos: RelatorioExportSpec<unknown>[] = [spec as RelatorioExportSpec<unknown>, ...(anexosExtras ?? [])];
+  const quantidade = todosAnexos.reduce((t, s) => t + quantidadeDeRegistros(s), 0);
+  // Título usado nos campos do modelo: com vários anexos, o título comum (antes do " — " da aba).
+  const tituloModelo = anexosExtras?.length ? spec.titulo.split(" — ")[0] : spec.titulo;
 
   const valoresCampos = useMemo(
     () => ({
-      "{titulo}": spec.titulo,
+      "{titulo}": tituloModelo,
       "{competencia}": spec.competencia ?? "—",
       "{periodo}": spec.competencia ?? "—",
       "{setor}": "GERDAB — Pró-Saúde",
@@ -128,7 +134,7 @@ export function EnviarRelatorioEmail<T>({
       "{data_geracao}": formatarDataHoraGeracao(versao ? new Date(versao.geradoEm) : geradoEm),
       "{usuario}": usuario,
     }),
-    [spec, quantidade, versao, geradoEm, usuario],
+    [spec, quantidade, versao, geradoEm, usuario, tituloModelo],
   );
 
   const aplicarModelo = (m?: ModeloEmail) => ({
@@ -167,7 +173,7 @@ export function EnviarRelatorioEmail<T>({
     setEnviando(true);
     setResultado(null);
     try {
-      const r = await enviarRelatorioPorEmail({ tipo, spec, versao, destinatarios, copia, formato, assunto, mensagem, modeloId, usuario, perfil: perfil === "gerencia" ? "Gerência" : "Analista", reenvioDe: reenvio });
+      const r = await enviarRelatorioPorEmail({ tipo, spec, anexosExtras, versao, destinatarios, copia, formato, assunto, mensagem, modeloId, usuario, perfil: perfil === "gerencia" ? "Gerência" : "Analista", reenvioDe: reenvio });
       setResultado(r);
     } finally {
       setEnviando(false);
@@ -263,7 +269,20 @@ export function EnviarRelatorioEmail<T>({
             <textarea value={mensagem} onChange={(e) => setMensagem(e.target.value)} rows={7} aria-label="Mensagem" className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" />
 
             <section className="rounded-lg bg-muted/40 p-3 text-xs space-y-1" aria-label="Resumo do relatório">
-              <p className="font-semibold text-sm">Anexo: {spec.titulo}</p>
+              {todosAnexos.length === 1 ? (
+                <p className="font-semibold text-sm">Anexo: {spec.titulo}</p>
+              ) : (
+                <div>
+                  <p className="font-semibold text-sm">Anexos ({todosAnexos.length}):</p>
+                  <ul className="list-disc pl-5">
+                    {todosAnexos.map((a) => (
+                      <li key={a.titulo}>
+                        {a.titulo} — {quantidadeDeRegistros(a)} registro(s)
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {spec.competencia && <p>{spec.rotuloCompetencia ?? "Competência"}: {spec.competencia}</p>}
               <p>Filtros: {spec.filtrosAplicados.length ? spec.filtrosAplicados.join(" · ") : "Todos"}</p>
               <p>Registros: {quantidade}{quantidade === 0 && " — o arquivo indicará \"Nenhum registro encontrado para os filtros aplicados\"."}</p>
