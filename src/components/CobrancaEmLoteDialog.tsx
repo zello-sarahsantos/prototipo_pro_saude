@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { CheckCircle2, Eye, X } from "lucide-react";
 import { analistaReferencia, gerenteReferencia } from "@/lib/mock-data";
 import { useAdminRole } from "@/lib/use-admin-role";
 import { diaLocal, notificarEmLote, previaDoDestinatario, type PendenciaNotificavel, type ResultadoProcessamento } from "@/lib/notificacoes-pendencias";
 import { PreviewEmailCobranca } from "@/components/PreviewEmailCobranca";
+import { CamadaModal } from "@/components/ui-gerdab/CamadaModal";
 
 /**
  * Fase 4 (HU02, 4.6) — confirmação da cobrança em lote (Documentação e Pendências): quantidade de
@@ -24,8 +24,8 @@ export function CobrancaEmLoteDialog({ pendencias, onFechar, onEnviado }: { pend
     onEnviado();
   }
 
-  const conteudo = (
-    <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-[85]" role="dialog" aria-modal="true" aria-labelledby="titulo-lote">
+  return (
+    <CamadaModal titulo="Cobrar selecionados por e-mail" onFechar={onFechar}>
       <div className="bg-card text-foreground rounded-2xl shadow-elevated max-w-md w-full">
         <header className="px-6 py-4 border-b border-border flex items-center justify-between">
           <h2 id="titulo-lote" className="font-semibold">Cobrar selecionados por e-mail</h2>
@@ -77,7 +77,6 @@ export function CobrancaEmLoteDialog({ pendencias, onFechar, onEnviado }: { pend
         )}
       </div>
       {p && <PreviewEmailCobranca destinatario={p.destinatario} remetente={p.remetente} assunto={p.assunto} corpo={p.corpo} itens={p.itens} dia={hoje} onFechar={() => setPrevia(null)} />}
-    </div>
+    </CamadaModal>
   );
-  return typeof document === "undefined" ? null : createPortal(conteudo, document.body);
 }

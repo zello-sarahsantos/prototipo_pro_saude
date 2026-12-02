@@ -12,8 +12,10 @@ import {
   criarModeloEmail,
   excluirModeloEmail,
   getConfiguracaoEmail,
+  acoesDoEvento,
   getModelosEmail,
   modeloJaUsado,
+  versaoDepoisDoEvento,
   type ConteudoModeloEmail,
   type ModeloEmail,
   type TipoRelatorioEmail,
@@ -22,6 +24,10 @@ import { CartaoSanfona } from "@/components/ui-gerdab/CartaoSanfona";
 import { AbasLargas } from "@/components/ui-gerdab/AbasLargas";
 import { CampoContornado, controleContornado } from "@/components/ui-gerdab/CampoContornado";
 import { HistoricoLinhaTempo } from "@/components/ui-gerdab/HistoricoLinhaTempo";
+import { Popover } from "@/components/ui-gerdab/Popover";
+import { ComparacaoVersoes } from "@/components/ui-gerdab/ComparacaoVersoes";
+import { EmailsEnviados } from "@/components/configuracoes/EmailsEnviados";
+import { HistoricoAlteracoesModelos } from "@/components/configuracoes/HistoricoAlteracoesModelos";
 
 export const Route = createFileRoute("/admin/configuracoes")({
   component: Configuracoes,
@@ -33,7 +39,7 @@ const RASCUNHO: ConteudoModeloEmail = { nome: "Nome do novo modelo", tipos: [], 
 
 /**
  * Configurações › E-mails (Fase 3 / ajustes da Fase 4) no layout da referência "Configurações › Emails":
- * abas no topo (E-mails; Despachos reservada à Fase 5), "Criar novo" + "Buscar"/"Procurar", modelos em
+ * abas no topo ("E-mails" | "E-mails enviados" | "Histórico de alterações"), "Criar novo" + "Buscar"/"Procurar", modelos em
  * sanfona com chip "Editar" e, no modelo aberto, abas "Corpo de texto" e "Histórico" ("Histórico do
  * email"). Analista e Gerência mantêm os modelos; toda alteração fica no histórico com a versão anterior.
  */
@@ -44,6 +50,7 @@ function Configuracoes() {
   const [termo, setTermo] = useState("");
   const [abertoId, setAbertoId] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<ConteudoModeloEmail | null>(null);
+  const [aba, setAba] = useState<"emails" | "enviados" | "historico">("emails");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const modelos = useMemo(() => (role ? getModelosEmail() : []), [versao, role]);
 
@@ -76,14 +83,18 @@ function Configuracoes() {
         rotulo="Seções de configurações"
         abas={[
           { id: "emails", rotulo: "E-mails" },
-          { id: "despachos", rotulo: "Despachos" },
+          { id: "enviados", rotulo: "E-mails enviados" },
+          { id: "historico", rotulo: "Histórico de alterações" },
         ]}
-        ativa="emails"
-        desabilitadas={["despachos"]}
-        onTrocar={() => undefined}
+        ativa={aba}
+        onTrocar={setAba}
         className="rounded-xl border border-border shadow-card overflow-hidden"
       />
 
+      {aba === "enviados" && <EmailsEnviados />}
+      {aba === "historico" && <HistoricoAlteracoesModelos />}
+      {aba === "emails" && (
+      <>
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -148,12 +159,15 @@ function Configuracoes() {
         ))}
         {filtrados.length === 0 && !rascunho && <p className="text-sm text-muted-foreground text-center py-6">Nenhum modelo encontrado.</p>}
       </div>
+      </>
+      )}
     </div>
   );
 }
 
 function ItemModelo({ modelo, aberto, onAlternar, usuario, perfil, onMudou }: { modelo: ModeloEmail; aberto: boolean; onAlternar: () => void; usuario: string; perfil: string; onMudou: () => void }) {
   const [aba, setAba] = useState<"corpo" | "historico">("corpo");
+  const [visao, setVisao] = useState<"conteudo" | "alteracao">("conteudo");
   const usado = modeloJaUsado(modelo.id);
   const conteudo = (m: ModeloEmail): ConteudoModeloEmail => ({ nome: m.nome, tipos: m.tipos, destinatariosSugeridos: m.destinatariosSugeridos, assunto: m.assunto, corpo: m.corpo, padraoPara: m.padraoPara, ativo: m.ativo });
   return (
@@ -188,7 +202,7 @@ function ItemModelo({ modelo, aberto, onAlternar, usuario, perfil, onMudou }: { 
             onMudou();
           }}
           onExcluir={() => {
-            excluirModeloEmail(modelo.id);
+            excluirModeloEmail(modelo.id, usuario, perfil);
             onMudou();
           }}
         />
@@ -196,25 +210,47 @@ function ItemModelo({ modelo, aberto, onAlternar, usuario, perfil, onMudou }: { 
         <div className="p-5">
           <HistoricoLinhaTempo
             titulo="Histórico do email"
-            itens={modelo.historico.map((h) => ({
-              dataHora: h.dataHora,
-              usuario: h.usuario,
-              descricao: h.descricao.replace(/\.$/, ""),
-              detalhe: (
-                <>
-                  <p>
-                    {new Date(h.dataHora).toLocaleString("pt-BR")} · perfil {h.perfil}
-                  </p>
-                  {h.versaoAnterior && (
-                    <>
-                      <p>Versão anterior (v{h.versaoAnterior.versao}) — Assunto: {h.versaoAnterior.assunto}</p>
-                      <p className="whitespace-pre-line">{h.versaoAnterior.corpo}</p>
-                    </>
-                  )}
-                </>
-              ),
-              rotuloDetalhe: h.versaoAnterior ? "Ver versão anterior" : "Ver detalhes",
-            }))}
+            vazio={visao === "conteudo" ? "Nenhuma alteração de assunto ou corpo de texto." : "Nenhuma alteração."}
+            cabecalhoExtra={
+              <div className="inline-flex rounded-md border border-primary/30 bg-card p-0.5 text-xs" role="group" aria-label="Visão do histórico">
+                {(
+                  [
+                    ["conteudo", "Corpo de texto"],
+                    ["alteracao", "Alterações"],
+                  ] as const
+                ).map(([v, r]) => (
+                  <button key={v} type="button" aria-pressed={visao === v} onClick={() => setVisao(v)} className={`rounded px-2.5 py-1 font-medium ${visao === v ? "bg-primary text-primary-foreground" : "text-primary hover:bg-primary/10"}`}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+            }
+            itens={modelo.historico.flatMap((h, i) => {
+              const acoes = acoesDoEvento(h).filter((a) => a.categoria === visao);
+              if (acoes.length === 0) return [];
+              const conteudoAnterior = h.versaoAnterior ? { assunto: h.versaoAnterior.assunto, corpo: h.versaoAnterior.corpo, versao: h.versaoAnterior.versao } : undefined;
+              return [
+                {
+                  dataHora: h.dataHora,
+                  usuario: h.usuario,
+                  descricao: acoes.map((a) => a.acao).join(" · "),
+                  rotuloDetalhe: visao === "conteudo" ? "Ver versão anterior" : "Ver detalhes",
+                  detalhe:
+                    visao === "conteudo" ? (
+                      <>
+                        <p>
+                          {new Date(h.dataHora).toLocaleString("pt-BR")} · perfil {h.perfil}
+                        </p>
+                        <ComparacaoVersoes antes={conteudoAnterior} depois={versaoDepoisDoEvento(modelo, i)} />
+                      </>
+                    ) : (
+                      <p>
+                        {new Date(h.dataHora).toLocaleString("pt-BR")} · perfil {h.perfil}
+                      </p>
+                    ),
+                },
+              ];
+            })}
           />
         </div>
       )}
@@ -222,26 +258,31 @@ function ItemModelo({ modelo, aberto, onAlternar, usuario, perfil, onMudou }: { 
   );
 }
 
-/** Seleção múltipla de tipos em lista suspensa (no lugar da grade de caixas). */
+/** Seleção múltipla de tipos em lista suspensa (popover em portal — não é cortada pelo cartão em sanfona). */
 function SeletorTipos({ valor, onChange }: { valor: TipoRelatorioEmail[]; onChange: (v: TipoRelatorioEmail[]) => void }) {
   const [aberto, setAberto] = useState(false);
-  const rotulo = valor.length === 0 ? "Selecione" : valor.length === 1 ? TIPOS_RELATORIO_EMAIL[valor[0]].rotulo : `${valor.length} tipos`;
+  const ancora = useRef<HTMLButtonElement>(null);
+  const nomes = valor.map((t) => TIPOS_RELATORIO_EMAIL[t].rotulo);
+  const rotulo = nomes.length === 0 ? "Selecione" : nomes.length <= 2 ? nomes.join(", ") : `${nomes.length} selecionados`;
+  const alternar = (t: TipoRelatorioEmail) => onChange(valor.includes(t) ? valor.filter((x) => x !== t) : [...valor, t]);
   return (
-    <div className="relative">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="inline-flex items-center gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-xs">
-        <span className="text-muted-foreground">Tipos de relatório:</span> <span className="font-medium">{rotulo}</span> <ChevronDown className="h-3.5 w-3.5" />
+    <>
+      <button ref={ancora} type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} aria-haspopup="listbox" className="inline-flex max-w-full items-center gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-xs">
+        <span className="text-muted-foreground shrink-0">Tipos de relatório:</span> <span className="font-medium truncate">{rotulo}</span> <ChevronDown className="h-3.5 w-3.5 shrink-0" />
       </button>
-      {aberto && (
-        <div className="absolute z-20 mt-1 max-h-64 w-72 overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-elevated" role="listbox" aria-multiselectable="true">
+      <Popover ancora={ancora} aberto={aberto} onFechar={() => setAberto(false)}>
+        <ul role="listbox" aria-multiselectable="true" aria-label="Tipos de relatório">
           {TIPOS.map((t) => (
-            <label key={t} className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted">
-              <input type="checkbox" checked={valor.includes(t)} onChange={() => onChange(valor.includes(t) ? valor.filter((x) => x !== t) : [...valor, t])} />
-              {TIPOS_RELATORIO_EMAIL[t].rotulo}
-            </label>
+            <li key={t}>
+              <label className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted cursor-pointer">
+                <input type="checkbox" checked={valor.includes(t)} onChange={() => alternar(t)} />
+                {TIPOS_RELATORIO_EMAIL[t].rotulo}
+              </label>
+            </li>
           ))}
-        </div>
-      )}
-    </div>
+        </ul>
+      </Popover>
+    </>
   );
 }
 

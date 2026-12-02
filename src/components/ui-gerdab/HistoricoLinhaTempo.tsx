@@ -14,15 +14,18 @@ export interface ItemHistorico {
  * Quadro "Histórico do email" da referência: fundo azul-claro, ícone de relógio, linha do tempo vertical
  * tracejada (mais recente primeiro), data em negrito, "Realizado por Nome" e a descrição abaixo.
  */
-export function HistoricoLinhaTempo({ titulo = "Histórico do email", itens }: { titulo?: string; itens: ItemHistorico[] }) {
+export function HistoricoLinhaTempo({ titulo = "Histórico do email", itens, cabecalhoExtra, vazio = "Nenhum registro." }: { titulo?: string; itens: ItemHistorico[]; cabecalhoExtra?: ReactNode; vazio?: string }) {
   const ordenados = [...itens].sort((a, b) => b.dataHora.localeCompare(a.dataHora));
   return (
     <div className="rounded-xl border border-primary/40 bg-primary/5 p-4">
-      <p className="flex items-center gap-2 font-semibold text-primary mb-3">
-        <History className="h-4 w-4" /> {titulo}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <p className="flex items-center gap-2 font-semibold text-primary">
+          <History className="h-4 w-4" /> {titulo}
+        </p>
+        {cabecalhoExtra}
+      </div>
       {ordenados.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum registro.</p>
+        <p className="text-sm text-muted-foreground">{vazio}</p>
       ) : (
         <ol className="space-y-4 border-l border-dashed border-muted-foreground/50 ml-1.5 pl-5">
           {ordenados.map((h, i) => (

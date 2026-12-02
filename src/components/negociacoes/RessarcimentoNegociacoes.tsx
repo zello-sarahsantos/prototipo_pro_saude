@@ -315,7 +315,7 @@ function ConfirmarEmissao({ quantidade, totalCents, onConfirmar, onCancelar }: {
     return () => document.removeEventListener("keydown", tecla);
   }, [onCancelar]);
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(10,22,40,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }} onMouseDown={(e) => e.target === e.currentTarget && onCancelar()}>
+    <div className="camada-modal-fundo" style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }} onMouseDown={(e) => e.target === e.currentTarget && onCancelar()}>
       <div role="dialog" aria-modal="true" aria-labelledby="emi-titulo" style={{ ...cardBase, width: "min(480px, 100%)", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
           <h2 id="emi-titulo" style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Emitir relatório de ressarcimento?</h2>
@@ -357,7 +357,7 @@ function RestaurarDemo({ onCancelar, onRestaurado }: { onCancelar: () => void; o
     }
   }
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(10,22,40,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }} onMouseDown={(e) => e.target === e.currentTarget && !executando && onCancelar()}>
+    <div className="camada-modal-fundo" style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }} onMouseDown={(e) => e.target === e.currentTarget && !executando && onCancelar()}>
       <div role="dialog" aria-modal="true" aria-labelledby="rest-titulo" style={{ ...cardBase, width: "min(520px, 100%)", padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
         <h2 id="rest-titulo" style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Restaurar dados de demonstração?</h2>
         <p style={{ fontSize: 13, color: V.muted, margin: 0, lineHeight: 1.5 }}>Esta ação afeta <strong style={{ color: V.text }}>somente os registros identificados como demonstrativos</strong>, para repetir os testes de seleção e emissão:</p>

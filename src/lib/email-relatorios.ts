@@ -308,10 +308,99 @@ export function modeloJaUsado(id: string): boolean {
   return getEnviosEmail().some((e) => e.modeloId === id) || ler<{ modeloId?: string }[]>(PROSAUDE_STORAGE_KEYS.notificacoesEmails, []).some((e) => e.modeloId === id);
 }
 
-/** Exclusão só para modelo nunca usado em envio — usado pode ser apenas desativado (HU01, RF006). */
-export function excluirModeloEmail(id: string) {
+/** Modelo excluído: cópia completa (com o histórico) e o evento de exclusão — append-only. */
+export interface ModeloEmailExcluido {
+  modelo: ModeloEmail;
+  excluidoEm: string;
+  usuario: string;
+  perfil: string;
+}
+
+export function getModelosExcluidos(): ModeloEmailExcluido[] {
+  return ler<ModeloEmailExcluido[]>(PROSAUDE_STORAGE_KEYS.emailModelosExcluidos, []);
+}
+
+/** Exclusão só para modelo nunca usado em envio — usado pode ser apenas desativado (HU01, RF006).
+ *  O modelo excluído fica guardado para o "Histórico de alterações" de Configurações. */
+export function excluirModeloEmail(id: string, usuario: string, perfil: string) {
   if (modeloJaUsado(id)) throw new Error("Modelo já usado em envio: desative em vez de excluir.");
+  const modelo = getModelosEmail().find((m) => m.id === id);
+  if (modelo) gravar(PROSAUDE_STORAGE_KEYS.emailModelosExcluidos, anexarEvento(getModelosExcluidos(), { modelo, excluidoEm: new Date().toISOString(), usuario, perfil }));
   salvarModelos(getModelosEmail().filter((m) => m.id !== id));
+}
+
+/* ── Leitura do histórico dos modelos (Configurações) ─────────────────────────────────────── */
+
+export type CategoriaAcaoModelo = "conteudo" | "alteracao";
+
+/** Ações de um evento do histórico, já no padrão "Corpo de texto modificado", "Modelo desativado"…
+ *  Lê também o formato antigo ("Alterado: corpo de texto, tipos de relatório."). */
+export function acoesDoEvento(e: EventoModeloEmail): { acao: string; categoria: CategoriaAcaoModelo }[] {
+  const conteudo = new Set(["Assunto modificado", "Corpo de texto modificado"]);
+  const antigo: Record<string, string> = {
+    nome: "Nome modificado",
+    assunto: "Assunto modificado",
+    "corpo de texto": "Corpo de texto modificado",
+    "tipos de relatório": "Tipos de relatório modificados",
+    "destinatários sugeridos": "Destinatários modificados",
+    "modelo padrão": "Modelo padrão modificado",
+    reativado: "Modelo reativado",
+    desativado: "Modelo desativado",
+  };
+  let acoes: string[];
+  if (e.acao === "criado") acoes = ["Modelo criado"];
+  else if (e.descricao.startsWith("Alterado:")) acoes = e.descricao.replace("Alterado:", "").replace(/\.$/, "").split(",").map((t) => antigo[t.trim()] ?? t.trim());
+  else acoes = e.descricao.replace(/\.$/, "").split(" · ").map((t) => t.trim());
+  return acoes.filter(Boolean).map((acao) => ({ acao, categoria: conteudo.has(acao) ? "conteudo" : "alteracao" }));
+}
+
+/** Conteúdo do modelo logo DEPOIS do evento `i` (a versão anterior do próximo evento, ou o modelo atual). */
+export function versaoDepoisDoEvento(m: ModeloEmail, i: number): { assunto: string; corpo: string; versao: number } {
+  const proximo = m.historico.slice(i + 1).find((h) => h.versaoAnterior);
+  return proximo?.versaoAnterior ? { assunto: proximo.versaoAnterior.assunto, corpo: proximo.versaoAnterior.corpo, versao: proximo.versaoAnterior.versao } : { assunto: m.assunto, corpo: m.corpo, versao: m.versao };
+}
+
+export interface LinhaHistoricoModelos {
+  id: string;
+  dataHora: string;
+  usuario: string;
+  perfil: string;
+  modeloId: string;
+  modeloNome: string;
+  acao: string;
+  categoria: CategoriaAcaoModelo | "exclusao";
+  excluido: boolean;
+  antes?: { assunto: string; corpo: string; versao: number };
+  depois?: { assunto: string; corpo: string; versao: number };
+}
+
+/** Todas as ações sobre modelos (atuais e excluídos), uma linha por ação, mais recentes primeiro. */
+export function getHistoricoGeralModelos(): LinhaHistoricoModelos[] {
+  const linhas: LinhaHistoricoModelos[] = [];
+  const doModelo = (m: ModeloEmail, excluido: boolean) =>
+    m.historico.forEach((h, i) =>
+      acoesDoEvento(h).forEach((a, k) =>
+        linhas.push({
+          id: `${m.id}-${i}-${k}`,
+          dataHora: h.dataHora,
+          usuario: h.usuario,
+          perfil: h.perfil,
+          modeloId: m.id,
+          modeloNome: m.nome,
+          acao: a.acao,
+          categoria: a.categoria,
+          excluido,
+          antes: a.categoria === "conteudo" && h.versaoAnterior ? { assunto: h.versaoAnterior.assunto, corpo: h.versaoAnterior.corpo, versao: h.versaoAnterior.versao } : undefined,
+          depois: a.categoria === "conteudo" ? versaoDepoisDoEvento(m, i) : undefined,
+        }),
+      ),
+    );
+  getModelosEmail().forEach((m) => doModelo(m, false));
+  for (const x of getModelosExcluidos()) {
+    doModelo(x.modelo, true);
+    linhas.push({ id: `${x.modelo.id}-excluido`, dataHora: x.excluidoEm, usuario: x.usuario, perfil: x.perfil, modeloId: x.modelo.id, modeloNome: x.modelo.nome, acao: "Modelo excluído", categoria: "exclusao", excluido: true });
+  }
+  return linhas.sort((a, b) => b.dataHora.localeCompare(a.dataHora));
 }
 
 export function modelosDoTipo(tipo: TipoRelatorioEmail): ModeloEmail[] {

@@ -774,7 +774,7 @@ function FechamentoDePagamento() {
           "associacao" (planilha aprovada), inclui também a rastreabilidade da origem (P7) —
           nunca coluna nova na tabela nem na exportação NURFI, só disponível aqui. */}
       {detalheGrupo && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50">
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50">
           <div className="bg-card rounded-2xl shadow-elevated max-w-lg w-full max-h-[85vh] overflow-y-auto">
             <header className="px-6 py-4 border-b border-border flex justify-between items-center sticky top-0 bg-card">
               <div>

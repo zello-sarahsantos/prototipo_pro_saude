@@ -127,6 +127,8 @@ Quero que você atualize o protótipo para refletir tudo isso, em fases, parando
 
 ## Fase 5 — HU03: Despachos com documentos-modelo
 
+> **CANCELADA em 02/12/2026.** O despacho depende do SEI e saiu do escopo desta demanda. A Fase 5 não será implementada, e a aba "Despachos" foi retirada de Configurações. Registro em `docs/MODULO_RELATORIOS.md`, seção 3.38.
+
 1. **Em Parâmetros (Gerência), cadastro de modelos de despacho por tipo:**
    - Fechamento de Pagamento;
    - Ressarcimento de meses anteriores;

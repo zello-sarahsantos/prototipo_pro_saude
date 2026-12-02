@@ -670,7 +670,7 @@ function Comprovantes() {
 
       {/* Modal principal — visualização + ações por beneficiário */}
       {cur && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
+        <div className="camada-modal-fundo fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
           <div className="bg-card rounded-t-2xl sm:rounded-2xl shadow-elevated max-w-2xl w-full max-h-[92vh] overflow-y-auto">
             <header className="px-6 py-4 border-b border-border flex justify-between items-center sticky top-0 bg-card z-10">
               <div>

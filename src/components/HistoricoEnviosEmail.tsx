@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { History, RotateCcw, X } from "lucide-react";
 import { EnviarRelatorioEmail } from "@/components/EnviarRelatorioEmail";
+import { CamadaModal } from "@/components/ui-gerdab/CamadaModal";
 import { TIPOS_RELATORIO_EMAIL, anexosExtrasDoEnvio, getEnviosEmail, specDoEnvio, type EnvioEmail, type TipoRelatorioEmail } from "@/lib/email-relatorios";
 
 const rotuloSituacao: Record<EnvioEmail["situacao"], string> = { enviado: "Enviado", falhou: "Falhou", reenviado: "Reenviado" };
@@ -26,8 +26,8 @@ export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRel
   );
   const specReenvio = reenviando ? specDoEnvio(reenviando) : undefined;
 
-  const conteudo = (
-    <div className="fixed inset-0 bg-foreground/30 flex items-end sm:items-center justify-center p-0 sm:p-4 z-[85]" role="dialog" aria-modal="true" aria-labelledby="titulo-historico-envios">
+  return (
+    <CamadaModal titulo="Histórico de envios" onFechar={onFechar} alinharBaseNoCelular>
       <div className="bg-card text-foreground rounded-t-2xl sm:rounded-2xl shadow-elevated max-w-3xl w-full max-h-[90vh] overflow-y-auto">
         <header className="px-6 py-4 border-b border-border flex items-start justify-between gap-3 sticky top-0 bg-card">
           <div>
@@ -82,7 +82,6 @@ export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRel
           }}
         />
       )}
-    </div>
+    </CamadaModal>
   );
-  return typeof document === "undefined" ? null : createPortal(conteudo, document.body);
 }

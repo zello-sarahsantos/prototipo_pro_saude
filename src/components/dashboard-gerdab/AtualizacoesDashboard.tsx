@@ -67,7 +67,7 @@ export function BotaoAtualizacoes() {
       </button>
       {aberto &&
         createPortal(
-          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && setAberto(false)}>
+          <div className="camada-modal-fundo fixed inset-0 z-[90] flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && setAberto(false)}>
             <div role="dialog" aria-modal="true" aria-labelledby="modal-atualizacoes-dash" className="w-full max-w-[680px] max-h-[90vh] flex flex-col bg-card text-foreground rounded-2xl border border-border shadow-elevated overflow-hidden">
               <header className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-border">
                 <div className="min-w-0">

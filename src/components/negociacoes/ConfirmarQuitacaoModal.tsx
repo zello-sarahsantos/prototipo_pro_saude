@@ -52,7 +52,7 @@ export function ConfirmarQuitacaoModal({ negociacao, parcela, onFechar, onConfir
   }
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(10,22,40,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }} onMouseDown={(e) => e.target === e.currentTarget && !salvando && onFechar()}>
+    <div className="camada-modal-fundo" style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }} onMouseDown={(e) => e.target === e.currentTarget && !salvando && onFechar()}>
       <div role="dialog" aria-modal="true" aria-labelledby="quit-titulo" style={{ ...cardBase, width: "min(560px, 100%)", maxHeight: "100%", overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
           <div>

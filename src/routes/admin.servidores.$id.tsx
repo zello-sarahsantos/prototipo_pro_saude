@@ -181,7 +181,7 @@ function DetalheServidorCadastro() {
       )}
 
       {inativarTitularOpen && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50">
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50">
           <div className="bg-card rounded-2xl shadow-elevated max-w-md w-full">
             <header className="px-6 py-4 border-b border-border flex justify-between items-center">
               <h2 className="font-semibold text-destructive">Alterar Status para Inativo</h2>
@@ -301,7 +301,7 @@ function TabDados() {
       </dl>
 
       {editOpen && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50">
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50">
           <div className="bg-card rounded-2xl shadow-elevated max-w-xl w-full max-h-[90vh] overflow-y-auto">
             <header className="px-6 py-4 border-b border-border flex justify-between items-center sticky top-0 bg-card">
               <div>
@@ -399,7 +399,7 @@ function TabDependentes() {
       ))}
 
       {dep && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50">
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50">
           <div className="bg-card rounded-2xl shadow-elevated max-w-sm w-full">
             <header className="px-6 py-4 border-b border-border flex justify-between items-center">
               <h2 className="font-semibold text-destructive">Inativar dependente</h2>
@@ -505,7 +505,7 @@ function DocumentoRow({ doc }: { doc: DocumentoBeneficiario }) {
       </div>
 
       {previewOpen && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50" onClick={() => setPreviewOpen(false)}>
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50" onClick={() => setPreviewOpen(false)}>
           <div className="bg-card rounded-2xl shadow-elevated max-w-md w-full p-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-3">
               <p className="text-sm font-semibold">{doc.nome}</p>
@@ -641,7 +641,7 @@ function AnalisarDocumentoModal({
       .replace(/[^a-z0-9]+/g, "_") + `_${pendencia.beneficiarioNome.split(" ")[0].toLowerCase()}.pdf`;
 
   return (
-    <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50">
+    <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50">
       <div className="bg-card rounded-2xl shadow-elevated max-w-md w-full">
         <header className="px-6 py-4 border-b border-border flex justify-between items-center">
           <div>

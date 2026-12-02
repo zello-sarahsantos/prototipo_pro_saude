@@ -385,7 +385,7 @@ function AnalisePlanilhaAssociacao() {
       </Secao>
 
       {confirmando && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmar-analise">
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmar-analise">
           <div className="bg-card rounded-2xl shadow-elevated max-w-md w-full p-6 space-y-4">
             <h2 id="titulo-confirmar-analise" className="text-lg font-semibold">Confirmar análise?</h2>
             <ul className="text-sm space-y-1">

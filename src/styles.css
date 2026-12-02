@@ -596,3 +596,19 @@ html:not(.dark) .gd.gd-dash { --gd-primary-hover: #1e40af; --gd-linha-div: #f1f5
 /* Miniindicadores de Comprovantes selecionados: fundo azul claro, borda e anel azuis. */
 .gd-dash .gd-opt[data-sel="true"] { box-shadow: 0 0 0 1px var(--gd-primary); }
 .gd-dash .gd-fila-row[data-destaque="true"] { background: var(--gd-primary-soft); box-shadow: inset 4px 0 0 var(--gd-primary); }
+
+/* Fundo único das modais e painéis (mesmo das modais do Dashboard: slate-950/50 + blur). Usado por
+   `CamadaModal`, pelo `DialogOverlay` do shadcn e pelas modais em `div fixed inset-0`. */
+.camada-modal-fundo {
+  background-color: rgb(2 6 23 / 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: camada-modal-fade 150ms ease-out;
+}
+@keyframes camada-modal-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .camada-modal-fundo { animation: none; }
+}

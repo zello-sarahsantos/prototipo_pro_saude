@@ -354,7 +354,7 @@ function Consolidacao() {
       </section>
 
       {confirmando && (
-        <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmacao">
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmacao">
           <div className="bg-card rounded-2xl shadow-elevated max-w-md w-full p-6 space-y-4">
             <h2 id="titulo-confirmacao" className="text-lg font-semibold">Gerar relatório para o NURFI?</h2>
             <p className="text-sm">

@@ -43,7 +43,7 @@ function Inicio() {
   return (
     <div className="p-4 space-y-5">
       {showModalImportado && (
-        <div className="fixed inset-0 bg-foreground/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div className="camada-modal-fundo fixed inset-0 flex items-center justify-center p-4 z-50">
           <div className="bg-card rounded-2xl shadow-elevated max-w-lg w-full max-h-[90vh] overflow-y-auto">
             <header className="px-6 py-4 border-b border-border">
               <h2 className="text-lg font-bold text-primary">Atualização Cadastral Obrigatória</h2>

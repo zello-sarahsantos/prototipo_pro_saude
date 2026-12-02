@@ -64,7 +64,7 @@ function BotaoExportar({ tipo, rotulo, onClick, ocupado, desabilitado }: { tipo:
   );
 }
 
-const fundoModal: React.CSSProperties = { position: "fixed", inset: 0, zIndex: 60, background: "rgba(10,22,40,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" };
+const fundoModal: React.CSSProperties = { position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" };
 const caixaModal: React.CSSProperties = { background: V.card, color: V.text, border: `1px solid ${V.border}`, borderRadius: 12, padding: 20, maxHeight: "100%", overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 };
 const botaoAcao: React.CSSProperties = { height: 36, padding: "0 12px", border: `1px solid ${V.border}`, borderRadius: 8, background: V.card, color: V.text, fontFamily: "inherit", fontSize: 13, fontWeight: 600, cursor: "pointer" };
 
@@ -82,7 +82,7 @@ function HistoricoEmissoesNupla({ emissoes, onFechar }: { emissoes: EmissaoNupla
     }
   }
   return (
-    <div style={fundoModal} onMouseDown={(ev) => ev.target === ev.currentTarget && onFechar()}>
+    <div className="camada-modal-fundo" style={fundoModal} onMouseDown={(ev) => ev.target === ev.currentTarget && onFechar()}>
       <div role="dialog" aria-modal="true" aria-labelledby="nupla-hist" style={{ ...caixaModal, width: "min(720px, 100%)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
           <div>
@@ -354,7 +354,7 @@ function RelatorioNupla() {
         Dados disponíveis até {MESES_NOME[ultimo.mes]}/{ultimo.ano}{periodoEmAndamento(periodo) || ano === ultimo.ano ? " (em andamento)" : ""}; meses futuros aparecem como “—”. Os totais de cada mês coincidem com “Movimentações realizadas na competência” no Dashboard.
       </p>
       {confirmandoEmissao && (
-        <div style={fundoModal} onMouseDown={(ev) => ev.target === ev.currentTarget && setConfirmandoEmissao(false)}>
+        <div className="camada-modal-fundo" style={fundoModal} onMouseDown={(ev) => ev.target === ev.currentTarget && setConfirmandoEmissao(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="nupla-emitir" style={{ ...caixaModal, width: "min(480px, 100%)" }}>
             <h2 id="nupla-emitir" style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Emitir relatório — {titulo}</h2>
             <p style={{ fontSize: 13, margin: 0 }}>A emissão registra no histórico o conteúdo do período, com número sequencial, data e hora e responsável. O envio ao NUPLA permanece a cargo da GERDAB.</p>

@@ -1,5 +1,5 @@
-import { createPortal } from "react-dom";
 import { Mail, X } from "lucide-react";
+import { CamadaModal } from "@/components/ui-gerdab/CamadaModal";
 import { formatarDia, type DestinatarioCobranca, type ItemEmailCobranca } from "@/lib/notificacoes-pendencias";
 
 /**
@@ -33,8 +33,8 @@ export function PreviewEmailCobranca({
   const origem = typeof window !== "undefined" ? window.location.origin : "";
   // Os caminhos do corpo viram links clicáveis na prévia (no e-mail real, a URL do sistema).
   const partes = corpo.split(new RegExp(`(${origem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/[^\\s]+)`));
-  const conteudo = (
-    <div className="fixed inset-0 bg-foreground/30 flex items-end sm:items-center justify-center p-0 sm:p-4 z-[90]" role="dialog" aria-modal="true" aria-labelledby="titulo-previa-cobranca">
+  return (
+    <CamadaModal titulo="E-mail de cobrança" onFechar={onFechar} alinharBaseNoCelular>
       <div className="bg-card text-foreground rounded-t-2xl sm:rounded-2xl shadow-elevated max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <header className="px-6 py-4 border-b border-border flex items-start justify-between gap-3 sticky top-0 bg-card">
           <div>
@@ -79,7 +79,6 @@ export function PreviewEmailCobranca({
           </div>
         </div>
       </div>
-    </div>
+    </CamadaModal>
   );
-  return typeof document === "undefined" ? null : createPortal(conteudo, document.body);
 }

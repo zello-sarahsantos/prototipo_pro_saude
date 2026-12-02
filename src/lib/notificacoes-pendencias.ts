@@ -134,6 +134,8 @@ export interface EmailCobranca {
   dia: string;
   dataHora: string;
   origem: "automatico" | "lote" | "manual";
+  /** E-mail de origem quando for reenvio (Configurações › E-mails enviados). */
+  reenvioDe?: string;
   /** Endereços efetivamente usados (cobrança manual pode trocar ou incluir endereços). */
   enderecos?: string[];
   copia?: string[];
@@ -752,4 +754,56 @@ export function alertaDoDestinatario(pendencias: PendenciaNotificavel[], avisos:
   if (pendencias.length === 0) return null;
   if (!pendencias[0].destinatario.email) return "sem_email";
   return pendencias.some((p) => resumoDaPendencia(p.id, avisos).falhaNotificacao) ? "falha" : null;
+}
+
+/**
+ * Reenvio de um e-mail de cobrança (Configurações › E-mails enviados): grava um novo e-mail com o texto do
+ * painel, marcado como reenvio. As pendências do e-mail original que ainda estão abertas registram o aviso
+ * "Manual"; as já encerradas não recebem aviso.
+ */
+export function reenviarCobranca(
+  original: EmailCobranca,
+  dados: { assunto: string; corpo: string; enderecos: string[]; copia: string[]; usuario: string; perfil: string; modeloId?: string },
+): EmailCobranca {
+  const hoje = diaLocal(new Date());
+  const ids = new Set(original.itens.map((i) => i.pendenciaId));
+  const abertas = getPendenciasNotificaveis(hoje).filter((p) => ids.has(p.id));
+  const falhou = [...dados.enderecos, ...dados.copia].some((e) => e.toLowerCase().includes("falha"));
+  const email: EmailCobranca = {
+    ...original,
+    id: `cobranca-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    dia: hoje,
+    dataHora: new Date().toISOString(),
+    origem: "manual",
+    simulacao: false,
+    remetente: getConfiguracaoEmail().remetente,
+    assunto: dados.assunto,
+    corpo: dados.corpo,
+    enderecos: dados.enderecos,
+    copia: dados.copia,
+    situacao: falhou ? "falhou" : "enviado",
+    motivoFalha: falhou ? "O serviço de e-mail recusou a entrega (simulação)." : undefined,
+    reenvioDe: original.id,
+    modeloId: dados.modeloId ?? original.modeloId,
+    usuario: dados.usuario,
+    perfil: dados.perfil,
+  };
+  gravar(PROSAUDE_STORAGE_KEYS.notificacoesEmails, anexarEvento(getEmailsCobranca(), email));
+  let avisos = getAvisos();
+  for (const p of abertas) {
+    avisos = anexarEvento(avisos, {
+      id: `aviso-${email.id}-${p.id}`,
+      pendenciaId: p.id,
+      tipoPendencia: p.tipo,
+      destinatarioId: original.destinatario.id,
+      emailId: email.id,
+      dia: hoje,
+      dataHora: email.dataHora,
+      tipo: "manual",
+      situacao: email.situacao,
+      simulacao: false,
+    } satisfies AvisoPendencia);
+  }
+  gravar(PROSAUDE_STORAGE_KEYS.notificacoesAvisos, avisos);
+  return email;
 }

@@ -1,9 +1,9 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowLeftRight, Loader2, Settings, XCircle } from "lucide-react";
 import { emailValido, type ModeloEmail } from "@/lib/email-relatorios";
 import { CampoContornado, controleContornado } from "@/components/ui-gerdab/CampoContornado";
+import { CamadaModal } from "@/components/ui-gerdab/CamadaModal";
 
 /** Chips de e-mail com ícone de remover (Enter, vírgula ou ponto e vírgula adicionam). */
 function ChipsEmail({ valores, onChange, sugestoes, rotulo, depois }: { valores: string[]; onChange: (v: string[]) => void; sugestoes: string[]; rotulo: string; depois?: ReactNode }) {
@@ -108,8 +108,8 @@ export function PainelEmail({
   const [mostrarCc, setMostrarCc] = useState(copia.length > 0);
   const modeloAtual = modelos.find((m) => m.id === modeloId);
 
-  const painel = (
-    <div className="fixed inset-0 bg-foreground/30 flex items-end sm:items-center justify-center p-0 sm:p-4 z-[90]" role="dialog" aria-modal="true" aria-labelledby="titulo-painel-email">
+  return (
+    <CamadaModal titulo="Email" onFechar={onFechar} alinharBaseNoCelular>
       <div className="bg-card text-foreground rounded-t-2xl sm:rounded-2xl shadow-elevated max-w-3xl w-full max-h-[94vh] overflow-y-auto">
         <header className="px-6 pt-5 pb-4 border-b border-border space-y-3">
           <div>
@@ -213,7 +213,6 @@ export function PainelEmail({
           </div>
         )}
       </div>
-    </div>
+    </CamadaModal>
   );
-  return typeof document === "undefined" ? null : createPortal(painel, document.body);
 }

@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { ArrowLeftSquare, FastForward, Play, ShieldAlert, Undo2, X } from "lucide-react";
 import { useAdminRole } from "@/lib/use-admin-role";
 import { gerenteReferencia, servidoresList } from "@/lib/mock-data";
@@ -30,6 +29,7 @@ import { AbasLargas } from "@/components/ui-gerdab/AbasLargas";
 import { CampoContornado, controleContornado } from "@/components/ui-gerdab/CampoContornado";
 import { HistoricoLinhaTempo, type ItemHistorico } from "@/components/ui-gerdab/HistoricoLinhaTempo";
 import { Ajuda } from "@/components/ui-gerdab/Ajuda";
+import { CamadaModal } from "@/components/ui-gerdab/CamadaModal";
 import { PreviewEmailCobranca } from "@/components/PreviewEmailCobranca";
 
 export const Route = createFileRoute("/admin/parametros")({
@@ -120,8 +120,8 @@ function AbasGrupo({ parametros, historico }: { parametros: ReactNode; historico
 function ConfirmarAlteracao({ mudancas, onConfirmar, onCancelar }: { mudancas: [string, string, string][]; onConfirmar: (justificativa: string) => void; onCancelar: () => void }) {
   const [justificativa, setJustificativa] = useState("");
   const [erro, setErro] = useState("");
-  const conteudo = (
-    <div className="fixed inset-0 bg-foreground/30 flex items-center justify-center p-4 z-[80]" role="dialog" aria-modal="true" aria-labelledby="titulo-confirmar-parametro">
+  return (
+    <CamadaModal titulo="Confirmar alteração" onFechar={onCancelar}>
       <div className="bg-card rounded-2xl shadow-elevated max-w-md w-full">
         <header className="px-6 py-4 border-b border-border flex justify-between items-center">
           <h2 id="titulo-confirmar-parametro" className="font-semibold">Confirmar alteração</h2>
@@ -155,9 +155,8 @@ function ConfirmarAlteracao({ mudancas, onConfirmar, onCancelar }: { mudancas: [
           </div>
         </div>
       </div>
-    </div>
+    </CamadaModal>
   );
-  return typeof document === "undefined" ? null : createPortal(conteudo, document.body);
 }
 
 function BotaoSalvar({ onClick, desabilitado }: { onClick: () => void; desabilitado?: boolean }) {

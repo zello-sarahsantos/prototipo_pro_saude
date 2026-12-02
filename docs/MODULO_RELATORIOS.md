@@ -2235,7 +2235,7 @@ Implementa a HU02 "Notificações por E-mail de Pendências Comprobatórias" (ar
     - resumo dos e-mails com link para a ficha do servidor ou para Planilhas.
   - A régua **roda só pela simulação**. O protótipo não processa sozinho; o envio automático diário fica como regra da HU02.
 - **Configurações › E-mails** (Analista e Gerência), no layout da referência:
-  - abas E-mails e Despachos (esta desabilitada até a Fase 5);
+  - abas "E-mails", "E-mails enviados" e "Histórico de alterações" (seção 3.38);
   - "Criar novo" insere "Nome do novo modelo" no topo, renomeável pelo "Editar";
   - "Buscar" / "Procurar";
   - modelos em sanfona com "Corpo de texto" (Remetente | Destinatários, Assunto, Corpo com "Inserir campo"; Tipos de relatório em lista suspensa; chaves "Modelo padrão do tipo" e "Ativo"; "Excluir" só para modelo nunca usado) e "Histórico do email" (linha do tempo, "Realizado por", "Ver versão anterior");
@@ -2253,10 +2253,7 @@ Implementa a HU02 "Notificações por E-mail de Pendências Comprobatórias" (ar
 - a pendência que nunca foi avisada recebe a abertura no primeiro processamento;
 - a regra de domínios da HU01 não se aplica à cobrança.
 
-**Divergências com a HU02 (01/12/2026), a atualizar na HU:**
-- 4.1 não lista a "Conferência pendente";
-- 9.4 e RF008 dão o texto padrão só à Gerência, mas Analista e Gerência editam o modelo (decisão da usuária);
-- 4.5 previa última notificação na visão de Documentação e Pendências; ela fica na ficha, nas Planilhas e nas filas (decisão da usuária, 02/12/2026).
+**Alinhamento com as HUs:** a HU02 foi atualizada (conferência pendente, cobrança manual na ficha do servidor e em Planilhas – Associações, lote na tabela de Documentação e Pendências, texto editável por Analista e Gerência) e está **alinhada** ao protótipo.
 
 **Ajuste relacionado:** em `acompanhamento-documental.ts`, a complementação de ressarcimento de associação indica "Associação (X)" como próxima ação, como já dizia o comentário do arquivo.
 
@@ -2265,6 +2262,44 @@ Implementa a HU02 "Notificações por E-mail de Pendências Comprobatórias" (ar
 2. Planilhas › "Cobrar por e-mail" na ASSETRAN.
 3. Documentação › selecionar › "Cobrar selecionados por e-mail".
 4. Parâmetros › Simulação da régua: 12/11/2026, depois "Avançar um dia" até 11/12 (conferência: 12/11 abertura, 29/11 lembrete, 02/12 vencimento, 05, 08 e 11/12 pós-prazo); depois "Desfazer simulações".
+
+### 3.38 Correções de Configurações, histórico de envios e modais; Fase 5 cancelada
+
+Rodada de correções após a validação da Fase 4 (02/12/2026). A HU01 (histórico geral de e-mails enviados e histórico de alterações dos modelos em Configurações) e a HU02 foram atualizadas e estão **alinhadas**.
+
+- **Tipos de relatório** (Configurações › E-mails):
+  - a lista abre num popover em portal (`components/ui-gerdab/Popover.tsx`) e não é mais cortada pelo cartão em sanfona;
+  - fecha ao clicar fora ou com Esc;
+  - o campo mostra os tipos escolhidos (até dois nomes) ou "N selecionados".
+- **Histórico dentro do modelo:** um seletor no quadro "Histórico do email" separa duas visões.
+  - **Corpo de texto:** "Assunto modificado" e "Corpo de texto modificado". "Ver versão anterior" mostra a comparação Antes / Depois (`ComparacaoVersoes`).
+  - **Alterações:** modelo criado, nome, destinatários, tipos de relatório, modelo padrão, desativado e reativado.
+  - Os eventos antigos ("Alterado: …") são lidos pelo mesmo mapeamento (`acoesDoEvento`).
+- **Aba "Histórico de alterações"** (Analista e Gerência):
+  - todas as ações sobre os modelos, uma linha por ação: data/hora, usuário, perfil, modelo e ação;
+  - inclui os modelos excluídos: ao excluir, a cópia completa do modelo e o evento "Modelo excluído" ficam em `prosaude_email_modelos_excluidos` (append-only);
+  - filtros: período, usuário, modelo e busca;
+  - a linha abre o detalhe, com Antes / Depois quando houver.
+- **Aba "E-mails enviados"** (Analista e Gerência):
+  - leitura unificada, sem cópia (`lib/historico-emails.ts`), dos envios de relatório (inclusive o Comprovante de Rendimentos) e das cobranças (manual, lote, simulação e reenvio);
+  - colunas: data/hora, origem, tipo, destinatários, assunto, usuário/perfil ou "Simulação", situação;
+  - filtros: período, origem, tipo, usuário, situação e busca por destinatário ou assunto;
+  - o detalhe mostra o e-mail como foi enviado (remetente, destinatários, Cc, assunto, corpo, anexos, formato e versão oficial) e "Reenviar":
+    - relatório: conteúdo congelado, como no histórico individual;
+    - cobrança: assunto, corpo e endereços do e-mail original; o novo e-mail fica "Reenviado", e as pendências ainda abertas registram "Manual";
+    - simulação: sem reenvio.
+  - Ordem das abas: "E-mails" | "E-mails enviados" | "Histórico de alterações".
+- **Painel "Email" que fechava ao clicar** (aberto pelo Histórico de Alterações e de Suspensões):
+  - a causa era um Dialog do Radix tratando o painel, que é outra camada, como clique fora;
+  - o painel e as demais camadas que abrem sobre outras passaram a usar `CamadaModal` (`components/ui-gerdab/CamadaModal.tsx`, sobre o Dialog do Radix): painel "Email", histórico de envios, prévia da cobrança, lote, confirmação de Parâmetros e detalhes de Configurações;
+  - só a camada de cima responde; fecha por "Voltar", "Cancelar", depois de enviar ou com Esc; clique fora não fecha; ao fechar, volta para a camada de baixo.
+- **Fundo das modais:** uma classe única, `.camada-modal-fundo` em `styles.css`, igual à das modais do Dashboard (escurecido e desfocado), sem animação quando `prefers-reduced-motion`. Ela vale para:
+  - `CamadaModal`;
+  - o `DialogOverlay` do shadcn;
+  - as modais do Dashboard;
+  - as demais modais da GERDAB, do Portal do Servidor e da Área da Associação, inclusive as de Negociações e NUPLA.
+  - Com uma modal aberta sobre outra, a de baixo também fica desfocada.
+- **Fase 5 (despachos com SEI): cancelada.** O despacho depende do SEI e saiu do escopo desta demanda. A aba "Despachos" foi removida de Configurações.
 
 ---
 

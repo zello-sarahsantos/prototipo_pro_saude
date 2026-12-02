@@ -152,7 +152,7 @@ export function Exclusao({
 
       {/* Modal de Confirmação */}
       {showConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="camada-modal-fundo fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="bg-card w-full max-w-sm rounded-2xl p-6 shadow-elevated space-y-4 animate-in zoom-in-95 duration-200">
             <div className="flex items-center gap-3 text-destructive">
               <div className="h-10 w-10 rounded-full bg-destructive/10 flex items-center justify-center">
