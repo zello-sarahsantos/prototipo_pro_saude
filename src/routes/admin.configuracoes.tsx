@@ -4,7 +4,9 @@ import { ChevronDown, ChevronUp, Clock, PenSquare, PlusCircle, ShieldAlert } fro
 import { analistaReferencia, gerenteReferencia } from "@/lib/mock-data";
 import { ehPerfilGerdab, useAdminRole } from "@/lib/use-admin-role";
 import {
+  CAMPOS_VARIAVEIS_COBRANCA,
   CAMPOS_VARIAVEIS_EMAIL,
+  MARCADOR_LISTA_PENDENCIAS,
   TIPOS_RELATORIO_EMAIL,
   alterarModeloEmail,
   criarModeloEmail,
@@ -58,7 +60,7 @@ function Configuracoes() {
     <div className="p-4 sm:p-8 max-w-5xl mx-auto space-y-5">
       <header>
         <h1 className="text-2xl font-bold">Configurações</h1>
-        <p className="text-sm text-muted-foreground">Modelos usados no envio de relatórios por e-mail — Analista e Gerência.</p>
+        <p className="text-sm text-muted-foreground">Modelos usados no envio de relatórios por e-mail e na cobrança de pendências (HU02) — Analista e Gerência.</p>
       </header>
 
       <nav className="bg-card rounded-xl border border-border flex" aria-label="Seções de configurações">
@@ -104,6 +106,9 @@ function Configuracoes() {
       </div>
       <p className="text-xs text-muted-foreground">
         Campos variáveis disponíveis: {CAMPOS_VARIAVEIS_EMAIL.join(", ")}. Domínios autorizados para destinatários: em Parâmetros (Gerência).
+        <br />
+        Modelo "Cobrança de pendências": {CAMPOS_VARIAVEIS_COBRANCA.join(", ")}. O texto antes de {MARCADOR_LISTA_PENDENCIAS} é o cabeçalho e o texto depois é o rodapé; a
+        régua de lembretes fica em Parâmetros (Gerência).
       </p>
     </div>
   );
@@ -212,6 +217,8 @@ function FormModelo({ inicial, onSalvar, onCancelar }: { inicial: ConteudoModelo
   function salvar() {
     if (!d.nome.trim() || !d.assunto.trim() || !d.corpo.trim()) return setErro("Preencha nome, assunto e corpo de texto.");
     if (d.tipos.length === 0) return setErro("Selecione pelo menos um tipo de relatório.");
+    if (d.tipos.includes("cobranca_pendencias") && !d.corpo.includes(MARCADOR_LISTA_PENDENCIAS))
+      return setErro(`O modelo de cobrança de pendências precisa do campo ${MARCADOR_LISTA_PENDENCIAS} no corpo (cabeçalho antes, rodapé depois).`);
     setErro("");
     onSalvar({ ...d, destinatariosSugeridos: destinatariosTexto.split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean) });
   }
@@ -237,6 +244,12 @@ function FormModelo({ inicial, onSalvar, onCancelar }: { inicial: ConteudoModelo
         Corpo de texto
         <textarea value={d.corpo} onChange={(e) => setD({ ...d, corpo: e.target.value })} rows={8} placeholder="Digite" className={campo} />
       </label>
+      {d.tipos.includes("cobranca_pendencias") && (
+        <p className="text-xs text-muted-foreground">
+          Cobrança de pendências: escreva o cabeçalho antes de {MARCADOR_LISTA_PENDENCIAS} e o rodapé depois. O sistema insere ali a lista de pendências do destinatário
+          (beneficiário, ação, prazo, situação, consequência e link). Campos: {CAMPOS_VARIAVEIS_COBRANCA.join(", ")}.
+        </p>
+      )}
       <fieldset className="space-y-2">
         <legend className="text-xs text-muted-foreground">Tipos de relatório (e modelo padrão do tipo)</legend>
         <div className="grid sm:grid-cols-2 gap-1.5 text-sm">

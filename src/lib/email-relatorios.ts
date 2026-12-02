@@ -29,6 +29,7 @@ export type TipoRelatorioEmail =
   | "nupla"
   | "negociacoes"
   | "comprovante_rendimentos"
+  | "cobranca_pendencias"
   | "outros";
 
 export type FormatoEnvio = "pdf" | "xlsx" | "ambos";
@@ -48,6 +49,8 @@ export const TIPOS_RELATORIO_EMAIL: Record<TipoRelatorioEmail, { rotulo: string;
   nupla: { rotulo: "Movimentações do Pró-Saúde (NUPLA)", oficial: false, formatoPrincipal: "pdf" },
   negociacoes: { rotulo: "Ressarcimento de Negociações", oficial: false, formatoPrincipal: "xlsx" },
   comprovante_rendimentos: { rotulo: "Comprovante de Rendimentos", oficial: false, formatoPrincipal: "pdf" },
+  /** Fase 4 (HU02) — e-mail de cobrança de pendências (sem anexo): o corpo traz {lista_pendencias}. */
+  cobranca_pendencias: { rotulo: "Cobrança de pendências", oficial: false, formatoPrincipal: "pdf" },
   outros: { rotulo: "Outros relatórios", oficial: false, formatoPrincipal: "pdf" },
 };
 
@@ -156,6 +159,25 @@ export interface ModeloEmail extends ConteudoModeloEmail {
 }
 
 export const CAMPOS_VARIAVEIS_EMAIL = ["{titulo}", "{competencia}", "{periodo}", "{setor}", "{quantidade}", "{versao}", "{data_geracao}", "{usuario}"] as const;
+/** Fase 4 (HU02) — campos do modelo "Cobrança de pendências". `{lista_pendencias}` marca onde o sistema
+ *  insere a lista: o texto antes dele é o cabeçalho e o texto depois é o rodapé. */
+export const CAMPOS_VARIAVEIS_COBRANCA = ["{destinatario}", "{data}", "{quantidade}", "{lista_pendencias}"] as const;
+export const MARCADOR_LISTA_PENDENCIAS = "{lista_pendencias}";
+
+/** Fase 4 (HU02) — modelo padrão demonstrativo da cobrança de pendências (texto a validar com a GERDAB). */
+const MODELO_COBRANCA_EXEMPLO: Omit<ModeloEmail, "historico"> = {
+  id: "modelo-cobranca-pendencias",
+  versao: 1,
+  exemplo: true,
+  nome: "Cobrança de pendências — padrão",
+  tipos: ["cobranca_pendencias"],
+  destinatariosSugeridos: [],
+  assunto: "Pró-Saúde — {quantidade} pendência(s) de comprovação em {data}",
+  corpo:
+    "Olá, {destinatario}.\n\nHá pendências de comprovação do Pró-Saúde sob sua responsabilidade. Confira cada item e envie o que falta pelo link indicado:\n\n{lista_pendencias}\n\nSe você já enviou, desconsidere este aviso: a pendência deixa de ser cobrada assim que é atendida.\n\nE-mail automático, não responda.\nGERDAB — Pró-Saúde",
+  padraoPara: ["cobranca_pendencias"],
+  ativo: true,
+};
 
 const MODELOS_EXEMPLO: Omit<ModeloEmail, "historico">[] = [
   {
@@ -195,11 +217,26 @@ const MODELOS_EXEMPLO: Omit<ModeloEmail, "historico">[] = [
     padraoPara: ["comprovante_rendimentos"],
     ativo: true,
   },
+  MODELO_COBRANCA_EXEMPLO,
 ];
+
+const historicoExemplo = (): EventoModeloEmail[] => [{ dataHora: "2026-11-25T09:00:00-03:00", usuario: "Sistema", perfil: "demonstração", acao: "criado", descricao: "Modelo de exemplo da demonstração." }];
 
 export function getModelosEmail(): ModeloEmail[] {
   const salvos = ler<ModeloEmail[] | null>(PROSAUDE_STORAGE_KEYS.emailModelos, null);
-  if (salvos) return salvos;
+  if (salvos) {
+    // Fase 4: navegadores com modelos da Fase 3 recebem UMA vez o modelo de cobrança (não volta se for excluído).
+    if (typeof window !== "undefined" && !localStorage.getItem(PROSAUDE_STORAGE_KEYS.modeloCobrancaSemeado)) {
+      localStorage.setItem(PROSAUDE_STORAGE_KEYS.modeloCobrancaSemeado, "1");
+      if (!salvos.some((m) => m.id === MODELO_COBRANCA_EXEMPLO.id)) {
+        const comCobranca = [...salvos, { ...MODELO_COBRANCA_EXEMPLO, historico: historicoExemplo() }];
+        gravar(PROSAUDE_STORAGE_KEYS.emailModelos, comCobranca);
+        return comCobranca;
+      }
+    }
+    return salvos;
+  }
+  if (typeof window !== "undefined") localStorage.setItem(PROSAUDE_STORAGE_KEYS.modeloCobrancaSemeado, "1");
   const iniciais = MODELOS_EXEMPLO.map((m) => ({
     ...m,
     historico: [{ dataHora: "2026-11-25T09:00:00-03:00", usuario: "Sistema", perfil: "demonstração", acao: "criado" as const, descricao: "Modelo de exemplo da demonstração." }],
@@ -266,7 +303,8 @@ export function alterarModeloEmail(id: string, dados: ConteudoModeloEmail, usuar
 }
 
 export function modeloJaUsado(id: string): boolean {
-  return getEnviosEmail().some((e) => e.modeloId === id);
+  // Fase 4: e-mails de cobrança (HU02) também contam como uso do modelo.
+  return getEnviosEmail().some((e) => e.modeloId === id) || ler<{ modeloId?: string }[]>(PROSAUDE_STORAGE_KEYS.notificacoesEmails, []).some((e) => e.modeloId === id);
 }
 
 /** Exclusão só para modelo nunca usado em envio — usado pode ser apenas desativado (HU01, RF006). */
@@ -285,8 +323,11 @@ export function modeloPadraoDoTipo(tipo: TipoRelatorioEmail): ModeloEmail | unde
 }
 
 /** Preenche os campos variáveis do modelo. Campo sem valor fica vazio ("—"). */
-export function preencherCampos(texto: string, valores: Partial<Record<(typeof CAMPOS_VARIAVEIS_EMAIL)[number], string>>): string {
-  return texto.replace(/\{[a-z_]+\}/g, (campo) => valores[campo as (typeof CAMPOS_VARIAVEIS_EMAIL)[number]] ?? "—");
+export function preencherCampos(
+  texto: string,
+  valores: Partial<Record<(typeof CAMPOS_VARIAVEIS_EMAIL)[number] | (typeof CAMPOS_VARIAVEIS_COBRANCA)[number], string>>,
+): string {
+  return texto.replace(/\{[a-z_]+\}/g, (campo) => valores[campo as keyof typeof valores] ?? "—");
 }
 
 /* ── Envios ────────────────────────────────────────────────────────────────────────────────── */

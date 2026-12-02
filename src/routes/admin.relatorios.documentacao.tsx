@@ -11,6 +11,8 @@ import {
   type StatusDocumentoPendente,
 } from "@/lib/pendencias-documentais";
 import { ExportarRelatorio } from "@/components/ExportarRelatorio";
+import { CobrancasEmailPendencias } from "@/components/CobrancasEmailPendencias";
+import { resumoDaPendencia } from "@/lib/notificacoes-pendencias";
 import type { RelatorioExportSpec } from "@/lib/relatorio-export";
 
 export const Route = createFileRoute("/admin/relatorios/documentacao")({
@@ -82,6 +84,8 @@ function DocumentacaoEPendencias() {
           prazo: pendenciaAberta?.prazo ?? null,
           vencida: pendenciaAberta ? estaVencida(pendenciaAberta) : false,
           origem: doc.ultimaSolicitacao.cargo === "Automático" ? "Sistema" : "Analista/GERDAB",
+          // Fase 4 (HU02, 4.5) — mesma pendência da cobrança por e-mail (`doc-<id>`).
+          notificacao: pendenciaAberta ? resumoDaPendencia(`doc-${pendenciaAberta.id}`) : null,
         };
       }),
     [documentos, pendenciasAbertas],
@@ -111,6 +115,8 @@ function DocumentacaoEPendencias() {
       { header: "Última Solicitação", valor: (l) => new Date(l.ultimaSolicitacao.criadoEm).toLocaleString("pt-BR"), tipo: "texto" },
       { header: "Solicitado Por", valor: (l) => l.ultimaSolicitacao.autor, tipo: "texto" },
       { header: "Qtd. Solicitações", valor: (l) => l.totalSolicitacoes, tipo: "numero" },
+      { header: "Última notificação (e-mail)", valor: (l) => (l.notificacao?.ultima ? new Date(l.notificacao.ultima.dataHora).toLocaleString("pt-BR") : "—"), tipo: "texto" },
+      { header: "Avisos enviados", valor: (l) => l.notificacao?.enviados ?? 0, tipo: "numero" },
     ],
     linhas: filtradas,
     nomeArquivoBase: `pro-saude_documentacao_pendencias_${filtro}`,
@@ -162,6 +168,7 @@ function DocumentacaoEPendencias() {
               <th className="text-left px-4 py-2">Última solicitação</th>
               <th className="text-left px-4 py-2">Solicitado por</th>
               <th className="text-center px-4 py-2">Qtd. solicitações</th>
+              <th className="text-left px-4 py-2">Última notificação</th>
               <th className="px-4 py-2">Ação</th>
             </tr>
           </thead>
@@ -190,6 +197,9 @@ function DocumentacaoEPendencias() {
                 </td>
                 <td className="px-4 py-2 text-muted-foreground">{l.ultimaSolicitacao.autor}</td>
                 <td className="px-4 py-2 text-center">{l.totalSolicitacoes}</td>
+                <td className="px-4 py-2 text-xs text-muted-foreground">
+                  {l.notificacao?.ultima ? `${new Date(l.notificacao.ultima.dataHora).toLocaleDateString("pt-BR")} · ${l.notificacao.enviados} aviso(s)` : "—"}
+                </td>
                 <td className="px-4 py-2">
                   <Link
                     to="/admin/servidores/$id"
@@ -203,7 +213,7 @@ function DocumentacaoEPendencias() {
             ))}
             {filtradas.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-6 text-center text-muted-foreground">
+                <td colSpan={10} className="px-4 py-6 text-center text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <FileWarning className="h-4 w-4" /> Nenhum registro para este filtro.
                   </span>
@@ -213,6 +223,8 @@ function DocumentacaoEPendencias() {
           </tbody>
         </table>
       </section>
+
+      <CobrancasEmailPendencias />
     </div>
   );
 }

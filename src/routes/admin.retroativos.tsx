@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { UltimaNotificacaoCobranca } from "@/components/UltimaNotificacaoCobranca";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, ChevronDown, ExternalLink, Search } from "lucide-react";
 import { BTN_NEGATIVO, BTN_NEUTRO, BTN_POSITIVO, BTN_PRIMARIO } from "@/lib/ui-botoes";
@@ -221,6 +222,9 @@ function AnaliseRetroativos() {
                   <tr key={s.id} className="border-t border-border hover:bg-muted/30">
                     <td className="px-4 py-2.5 font-medium">
                       {s.nomeTitular}
+                      <span className="block font-normal">
+                        <UltimaNotificacaoCobranca trecho={`ress-${s.id}-`} />
+                      </span>
                       {comAtualizacao(s) && (
                         <span className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-warning">
                           <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden /> Atualizada

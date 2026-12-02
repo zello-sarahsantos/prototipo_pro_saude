@@ -1471,6 +1471,18 @@ Origem: Fase 2 do pedido de atualização do protótipo (reunião de 24/11/2026)
 
 - A aba "Aprovado pelo gerente" do Fechamento e a seção equivalente do ressarcimento de meses anteriores passaram a ter **emissão oficial**: "Emitir relatório" (Analista e Gerência), snapshot imutável (número, data/hora, responsável), numeração própria por competência (pagamento) e por ciclo (ressarcimento), separada do Fechamento normal, sem duplicidade de registros, "Emissões anteriores" e "Enviar por e-mail" a partir do snapshot. Isso resolve a pendência registrada em 15.7. Detalhes do envio por e-mail (HU01): `docs/MODULO_RELATORIOS.md`, seção 3.36.
 
+## 18. Fase 4 — HU02: cobrança por e-mail das pendências comprobatórias
+
+- As pendências do Módulo de Pagamento entram na cobrança por e-mail ao servidor, sem mudar seus status, prazos ou fluxos (RN006): comprovante mensal não enviado, competência incompleta, correção solicitada, documento complementar e **conferência pendente após a leitura da IA**.
+- **Conferência pendente** (definição da usuária, 02/12/2026):
+  - prazo: 2º dia útil do mês seguinte à competência, o mesmo do indicador de prazo do relatório mensal;
+  - régua normal a partir do fim da leitura;
+  - encerra na confirmação da conferência;
+  - a substituição do comprovante encerra a pendência e abre outra quando a nova leitura terminar.
+- Integrantes com comprovação coletiva pela associação não recebem cobrança de comprovante individual (RN004).
+- A fila de Comprovantes mostra a última notificação e a quantidade de avisos de cada comprovante cobrado.
+- Detalhes, régua, simulação e divergências com a HU02: `docs/MODULO_RELATORIOS.md`, seção 3.37.
+
 ---
 
 *Fim do documento.*

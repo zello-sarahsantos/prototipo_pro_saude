@@ -50,6 +50,12 @@ export const PROSAUDE_STORAGE_KEYS = {
   emailEnvios: "prosaude_email_envios",
   /** Fase 3 — emissões oficiais de "Aprovado pelo gerente" (pagamento e ressarcimento). */
   emissoesAprovadosGerencia: "prosaude_emissoes_aprovados_gerencia",
+  /** Fase 4 (HU02) — cobrança por e-mail das pendências: avisos por pendência, e-mails consolidados,
+   *  régua de lembretes (Gerência) e marcador do modelo "Cobrança de pendências" semeado. */
+  notificacoesAvisos: "prosaude_notificacoes_avisos",
+  notificacoesEmails: "prosaude_notificacoes_emails",
+  reguaLembretes: "prosaude_regua_lembretes",
+  modeloCobrancaSemeado: "prosaude_email_modelo_cobranca_semeado",
   // Edição cadastral pela GERDAB (ficha do servidor): valores alterados (sobrepõem o cadastro-base) e trilha de alterações.
   servidorCadastroValores: "prosaude_servidor_cadastro_valores",
   servidorCadastroHistorico: "prosaude_servidor_cadastro_historico",

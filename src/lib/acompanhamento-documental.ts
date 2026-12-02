@@ -52,9 +52,13 @@ export interface SolicitacaoComplementar {
   /** Quem registrou a solicitação, quando conhecido. */
   solicitadoPor?: string;
   destino: DestinoComplementar;
+  /** Fase 4 (HU02) — quem recebe a cobrança por e-mail (só em "aguardando envio"): o servidor titular ou a associação. */
+  destinatario?: { tipo: "servidor" | "associacao"; nome: string };
 }
 
 const nomeBeneficiario = (id: string) => beneficiariosPagamento.find((b) => b.id === id)?.nome ?? id;
+/** Titular do grupo familiar do Portal (cenário de pagamento): responde pelos comprovantes de todos os integrantes. */
+const nomeTitularPagamento = () => beneficiariosPagamento.find((b) => b.parentesco === "Titular")?.nome ?? "Servidor";
 const ultimo = <T,>(l: readonly T[] | undefined): T | undefined => (l && l.length ? l[l.length - 1] : undefined);
 
 function deRequerimentosAssociacao(): SolicitacaoComplementar[] {
@@ -65,7 +69,7 @@ function deRequerimentosAssociacao(): SolicitacaoComplementar[] {
     const anterior = r.versoes.length > 1 ? r.versoes[r.versoes.length - 2] : undefined;
     const titulo = `${tipoRequerimentoAssociacaoLabels[r.tipo]} — ${r.beneficiarioNome}`;
     if (status === "aguardando_complementacao" && vigente.decisao) {
-      out.push({ id: `req-${r.id}`, origem: "Requerimentos", estado: "aguardando_envio", servidor: r.beneficiarioNome, referencia: tipoRequerimentoAssociacaoLabels[r.tipo], documento: vigente.decisao.justificativa ?? "Documento complementar solicitado", titulo, detalhe: `${r.associacao.toUpperCase()} · ${vigente.decisao.justificativa ?? "Documento complementar solicitado"}`, data: vigente.decisao.decididoEm, proximaAcao: `Associação (${r.associacao.toUpperCase()})`, solicitadoPor: vigente.decisao.decididoPor, destino: { to: "/admin/requerimentos" } });
+      out.push({ id: `req-${r.id}`, origem: "Requerimentos", estado: "aguardando_envio", servidor: r.beneficiarioNome, referencia: tipoRequerimentoAssociacaoLabels[r.tipo], documento: vigente.decisao.justificativa ?? "Documento complementar solicitado", titulo, detalhe: `${r.associacao.toUpperCase()} · ${vigente.decisao.justificativa ?? "Documento complementar solicitado"}`, data: vigente.decisao.decididoEm, proximaAcao: `Associação (${r.associacao.toUpperCase()})`, solicitadoPor: vigente.decisao.decididoPor, destino: { to: "/admin/requerimentos" }, destinatario: { tipo: "associacao", nome: r.associacao } });
     } else if (status === "pendente_validacao" && anterior?.decisao?.status === "aguardando_complementacao") {
       out.push({ id: `req-${r.id}`, origem: "Requerimentos", estado: "recebido_analise", servidor: r.beneficiarioNome, referencia: tipoRequerimentoAssociacaoLabels[r.tipo], documento: vigente.documentos.length ? `Documento recebido: ${vigente.documentos.map((d) => d.nome).join(", ")}` : `Complementação enviada (versão ${vigente.versao})`, titulo, detalhe: `${r.associacao.toUpperCase()} · complementação enviada (versão ${vigente.versao})`, data: vigente.enviadoEm, proximaAcao: "GERDAB", solicitadoPor: anterior.decisao.decididoPor, destino: { to: "/admin/requerimentos" } });
     }
@@ -82,12 +86,12 @@ function deComprovantes(): SolicitacaoComplementar[] {
     const correcaoPendente = c.status === "correcao_solicitada" || (c.statusPorBeneficiario ?? []).some((s) => s.status === "correcao_solicitada");
     if (correcaoPendente) {
       const a = [...acoes].reverse().find((x) => x.acao === "correcao_solicitada");
-      out.push({ id: `comp-corr-${c.id}`, origem: "Comprovantes", estado: "aguardando_envio", servidor: nomes, referencia: formatCompetencia(c.competencia), documento: `Correção solicitada${a?.comentario ? ` · ${a.comentario}` : ""}`, titulo, detalhe: `Correção solicitada${a?.comentario ? ` · ${a.comentario}` : ""}`, data: a?.data ?? c.dataEnvio, proximaAcao: "Servidor", solicitadoPor: a?.aprovadoPor, destino: { to: "/admin/comprovantes", competencia: c.competencia, situacao: "devolvidos" } });
+      out.push({ id: `comp-corr-${c.id}`, origem: "Comprovantes", estado: "aguardando_envio", servidor: nomes, referencia: formatCompetencia(c.competencia), documento: `Correção solicitada${a?.comentario ? ` · ${a.comentario}` : ""}`, titulo, detalhe: `Correção solicitada${a?.comentario ? ` · ${a.comentario}` : ""}`, data: a?.data ?? c.dataEnvio, proximaAcao: "Servidor", solicitadoPor: a?.aprovadoPor, destino: { to: "/admin/comprovantes", competencia: c.competencia, situacao: "devolvidos" }, destinatario: { tipo: "servidor", nome: nomeTitularPagamento() } });
     } else if (c.status === "em_analise" && ultimo(acoes)?.acao === "reenviado" && acoes.some((x) => x.acao === "correcao_solicitada")) {
       out.push({ id: `comp-reenv-${c.id}`, origem: "Comprovantes", estado: "recebido_analise", servidor: nomes, referencia: formatCompetencia(c.competencia), documento: "Documento corrigido reenviado após solicitação de correção", titulo, detalhe: "Documento corrigido reenviado após solicitação de correção", data: ultimo(acoes)!.data, proximaAcao: "GERDAB", solicitadoPor: [...acoes].reverse().find((x) => x.acao === "correcao_solicitada")?.aprovadoPor, destino: { to: "/admin/comprovantes", competencia: c.competencia, situacao: "aguardando" } });
     }
     if (c.solicitacaoComplementar) {
-      out.push({ id: `comp-compl-${c.id}`, origem: "Comprovantes", estado: "aguardando_envio", servidor: nomes, referencia: formatCompetencia(c.competencia), documento: `Documento complementar solicitado · ${c.solicitacaoComplementar.motivo}`, titulo, detalhe: `Documento complementar solicitado · ${c.solicitacaoComplementar.motivo}`, data: c.solicitacaoComplementar.data, proximaAcao: "Servidor", solicitadoPor: c.solicitacaoComplementar.solicitadoPor, destino: { to: "/admin/comprovantes", competencia: c.competencia, situacao: "aguardando" } });
+      out.push({ id: `comp-compl-${c.id}`, origem: "Comprovantes", estado: "aguardando_envio", servidor: nomes, referencia: formatCompetencia(c.competencia), documento: `Documento complementar solicitado · ${c.solicitacaoComplementar.motivo}`, titulo, detalhe: `Documento complementar solicitado · ${c.solicitacaoComplementar.motivo}`, data: c.solicitacaoComplementar.data, proximaAcao: "Servidor", solicitadoPor: c.solicitacaoComplementar.solicitadoPor, destino: { to: "/admin/comprovantes", competencia: c.competencia, situacao: "aguardando" }, destinatario: { tipo: "servidor", nome: nomeTitularPagamento() } });
     }
   }
   return out;
@@ -131,6 +135,7 @@ function deRequerimentosServidor(): SolicitacaoComplementar[] {
     proximaAcao: "Servidor",
     solicitadoPor: s.solicitadoPor,
     destino: { to: "/admin/requerimentos" },
+    destinatario: { tipo: "servidor" as const, nome: s.servidor },
   }));
 }
 
@@ -144,7 +149,7 @@ function dePlanilhas(): SolicitacaoComplementar[] {
     const titulo = `Planilha de ${referencia} — ${p.associacao}`;
     const base = { id: `plan-${p.id}`, origem: "Planilhas das associações" as const, servidor: p.associacao, referencia, titulo, destino: { to: "/admin/planilhas/$id" as const, id: p.id } };
     if (status === "correcao_solicitada" && vigente.decisao) {
-      out.push({ ...base, estado: "aguardando_envio", documento: vigente.decisao.justificativa ?? "Correção da planilha", detalhe: `Correção solicitada: ${vigente.decisao.justificativa ?? "—"}`, data: vigente.decisao.decididoEm, proximaAcao: "Associação", solicitadoPor: vigente.decisao.decididoPor });
+      out.push({ ...base, estado: "aguardando_envio", documento: vigente.decisao.justificativa ?? "Correção da planilha", detalhe: `Correção solicitada: ${vigente.decisao.justificativa ?? "—"}`, data: vigente.decisao.decididoEm, proximaAcao: "Associação", solicitadoPor: vigente.decisao.decididoPor, destinatario: { tipo: "associacao", nome: p.associacao } });
     } else if (status === "em_analise" && anterior?.decisao?.status === "correcao_solicitada") {
       out.push({ ...base, estado: "recebido_analise", documento: anterior.decisao.justificativa ?? "Correção da planilha", detalhe: "Planilha corrigida recebida para análise.", data: vigente.enviadoEm, proximaAcao: "GERDAB", solicitadoPor: anterior.decisao.decididoPor });
     }
@@ -161,7 +166,7 @@ function deRessarcimentos(): SolicitacaoComplementar[] {
       if (!e) continue;
       const titulo = `Ressarcimento de meses anteriores — ${s.nomeTitular} · ref. ${formatCompetencia(c.competenciaReferencia)}`;
       if (st === "aguardando_complementacao") {
-        out.push({ id: `ress-${s.id}-${c.competenciaReferencia}`, origem: "Ressarcimentos de meses anteriores", estado: "aguardando_envio", servidor: s.nomeTitular, referencia: formatCompetencia(c.competenciaReferencia), documento: e.texto ?? "Complementação solicitada", titulo, detalhe: e.texto ?? "Complementação solicitada", data: e.dataHora, proximaAcao: "Servidor", solicitadoPor: e.responsavel, destino: { to: "/admin/retroativos", origem: "individual" } });
+        out.push({ id: `ress-${s.id}-${c.competenciaReferencia}`, origem: "Ressarcimentos de meses anteriores", estado: "aguardando_envio", servidor: s.nomeTitular, referencia: formatCompetencia(c.competenciaReferencia), documento: e.texto ?? "Complementação solicitada", titulo, detalhe: e.texto ?? "Complementação solicitada", data: e.dataHora, proximaAcao: s.origem === "associacao" ? `Associação (${(s.associacao ?? "").toUpperCase()})` : "Servidor", solicitadoPor: e.responsavel, destino: { to: "/admin/retroativos", origem: s.origem === "associacao" ? "associacao" : "individual" }, destinatario: s.origem === "associacao" && s.associacao ? { tipo: "associacao", nome: s.associacao } : { tipo: "servidor", nome: s.nomeTitular } });
       } else if (st === "complementacao_recebida") {
         const pedido = [...(c.complementacoes ?? [])].reverse().find((x) => x.tipo === "solicitada");
         out.push({ id: `ress-${s.id}-${c.competenciaReferencia}`, origem: "Ressarcimentos de meses anteriores", estado: "recebido_analise", servidor: s.nomeTitular, referencia: formatCompetencia(c.competenciaReferencia), documento: "Complementação documental recebida do servidor", titulo, detalhe: "Complementação documental recebida do servidor", data: e.dataHora, proximaAcao: "GERDAB", solicitadoPor: pedido?.responsavel, destino: { to: "/admin/retroativos", origem: "individual" } });

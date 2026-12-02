@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { UltimaNotificacaoCobranca } from "@/components/UltimaNotificacaoCobranca";
 import { garantirMassaDemonstracaoFase1 } from "@/lib/massa-demonstracao-fase1";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -525,6 +526,7 @@ function Comprovantes() {
                     {c.beneficiarioIds.map(nomeBeneficiario).join(", ")} • {formatCompetencia(c.competencia)}
                     {c.isRetroativo && " • Retroativo"}
                   </p>
+                  <UltimaNotificacaoCobranca trecho={c.id} />
                   {c.operadoraDivergenteCadastro && (
                     <span className="inline-flex items-center gap-1 text-xs font-medium text-warning mt-1">
                       <AlertTriangle className="h-3 w-3" /> Operadora divergente do cadastro

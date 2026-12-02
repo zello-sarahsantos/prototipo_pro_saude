@@ -4,6 +4,18 @@ import { History, ShieldAlert, X } from "lucide-react";
 import { useAdminRole } from "@/lib/use-admin-role";
 import { useState } from "react";
 import { getConfiguracaoEmail, salvarConfiguracaoEmail } from "@/lib/email-relatorios";
+import { gerenteReferencia } from "@/lib/mock-data";
+import {
+  LIMITE_TENTATIVAS_ENTREGA,
+  ROTULO_PARAMETRO_REGUA,
+  ROTULO_TIPO_PENDENCIA,
+  TIPOS_PENDENCIA_NOTIFICAVEL,
+  alterarRegua,
+  getHistoricoRegua,
+  getRegua,
+  type ParametrosRegua,
+  type TipoPendenciaNotificavel,
+} from "@/lib/notificacoes-pendencias";
 
 export const Route = createFileRoute("/admin/parametros")({
   component: Parametros,
@@ -122,6 +134,13 @@ function Parametros() {
         onRegistrar={(o, de, para, justificativaAlteracao) => {
           const agora = new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
           setHistorico((h) => [{ quem: "Erandir L.", quando: agora, o, de, para, justificativa: justificativaAlteracao }, ...h]);
+        }}
+      />
+
+      <ReguaLembretes
+        onRegistrar={(o, de, para, justificativaAlteracao) => {
+          const agora = new Date().toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+          setHistorico((h) => [{ quem: gerenteReferencia, quando: agora, o, de, para, justificativa: justificativaAlteracao }, ...h]);
         }}
       />
 
@@ -293,6 +312,93 @@ function EmailInstitucional({ onRegistrar }: { onRegistrar: (parametro: string, 
           <input value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background text-foreground" />
         </label>
         {erro && <p className="text-destructive text-xs" role="alert">{erro}</p>}
+      </div>
+    </section>
+  );
+}
+
+
+/**
+ * Fase 4 (HU02, RN005 e RF008) — régua de lembretes da cobrança por e-mail, por tipo de pendência, mantida
+ * SÓ pela Gerência. Valores iniciais demonstrativos (a GERDAB informa os definitivos). Toda alteração exige
+ * justificativa, fica gravada no histórico da régua e aparece no "Histórico de alterações" da tela. O texto
+ * do e-mail é o modelo "Cobrança de pendências" em Configurações › E-mails (Analista e Gerência).
+ */
+function ReguaLembretes({ onRegistrar }: { onRegistrar: (parametro: string, de: string, para: string, justificativa: string) => void }) {
+  const [tipo, setTipo] = useState<TipoPendenciaNotificavel>("conferencia_pendente");
+  const [valores, setValores] = useState<ParametrosRegua>(() => getRegua("conferencia_pendente"));
+  const [justificativa, setJustificativa] = useState("");
+  const [erro, setErro] = useState("");
+  const [historico, setHistorico] = useState(() => getHistoricoRegua());
+
+  function trocarTipo(t: TipoPendenciaNotificavel) {
+    setTipo(t);
+    setValores(getRegua(t));
+    setErro("");
+  }
+
+  function salvar() {
+    try {
+      const mudancas = alterarRegua("gerencia", gerenteReferencia, tipo, valores, justificativa);
+      if (mudancas.length === 0) return setErro("Nenhum valor foi alterado.");
+      for (const m of mudancas) onRegistrar(`Régua — ${ROTULO_TIPO_PENDENCIA[tipo]}: ${ROTULO_PARAMETRO_REGUA[m.parametro]}`, String(m.de), String(m.para), m.justificativa);
+      setHistorico(getHistoricoRegua());
+      setJustificativa("");
+      setErro("");
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível salvar.");
+    }
+  }
+
+  const campo = "block w-24 border border-input rounded-md px-3 py-2 text-sm bg-background text-foreground";
+  return (
+    <section className="bg-card rounded-xl border border-border shadow-card" aria-labelledby="titulo-regua">
+      <header className="px-5 py-4 border-b border-border">
+        <h2 id="titulo-regua" className="font-semibold text-sm">Régua de lembretes — cobrança de pendências por e-mail</h2>
+        <p className="text-xs text-muted-foreground">
+          Somente a Gerência, por tipo de pendência. Aviso na abertura e no vencimento sempre; lembrete antes do prazo, pós-prazo e frequência sem prazo conforme os
+          valores abaixo. Valores iniciais demonstrativos. O texto do e-mail fica em Configurações › E-mails (modelo "Cobrança de pendências").
+        </p>
+      </header>
+      <div className="p-5 space-y-4 text-sm">
+        <label className="block text-muted-foreground space-y-1">
+          Tipo de pendência
+          <select value={tipo} onChange={(e) => trocarTipo(e.target.value as TipoPendenciaNotificavel)} className="block w-full sm:w-auto border border-input rounded-md px-3 py-2 text-sm bg-background text-foreground">
+            {TIPOS_PENDENCIA_NOTIFICAVEL.map((t) => (
+              <option key={t} value={t}>{ROTULO_TIPO_PENDENCIA[t]}</option>
+            ))}
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-4">
+          {(Object.keys(ROTULO_PARAMETRO_REGUA) as (keyof ParametrosRegua)[]).map((k) => (
+            <label key={k} className="text-muted-foreground space-y-1 max-w-[11rem]">
+              <span className="block text-xs">{ROTULO_PARAMETRO_REGUA[k]}</span>
+              <input type="number" min={k === "diasAntes" ? 0 : 1} value={valores[k]} onChange={(e) => setValores({ ...valores, [k]: Number(e.target.value) })} className={campo} aria-label={ROTULO_PARAMETRO_REGUA[k]} />
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Falha de entrega: nova tentativa no ciclo seguinte, até {LIMITE_TENTATIVAS_ENTREGA} tentativas; depois, a pendência fica como "Falha de notificação".</p>
+        <label className="block text-muted-foreground space-y-1">
+          Justificativa da alteração *
+          <input value={justificativa} onChange={(e) => setJustificativa(e.target.value)} className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background text-foreground" />
+        </label>
+        {erro && <p className="text-destructive text-xs" role="alert">{erro}</p>}
+        <div className="flex justify-end">
+          <button type="button" onClick={salvar} className="bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-medium">Salvar régua</button>
+        </div>
+        {historico.length > 0 && (
+          <div>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Alterações da régua</p>
+            <ul className="divide-y divide-border text-xs">
+              {[...historico].reverse().map((h, i) => (
+                <li key={i} className="py-1.5">
+                  {new Date(h.dataHora).toLocaleString("pt-BR")} · <strong>{h.usuario}</strong> · {ROTULO_TIPO_PENDENCIA[h.tipo]} · {ROTULO_PARAMETRO_REGUA[h.parametro]}: {h.de} → {h.para}
+                  <span className="text-muted-foreground italic"> “{h.justificativa}”</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </section>
   );

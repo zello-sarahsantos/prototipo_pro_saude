@@ -2178,6 +2178,76 @@ Implementa a HU01 "Envio de Relatórios por E-mail" (versão atualizada pela usu
 - **Portal do Servidor:** "Enviar para meu e-mail" no Comprovante de Rendimentos, ao lado do download PDF/Excel — destino só o e-mail cadastrado, mascarado (Carlos: `c***@email-demo.gov.br`, fictício); sem e-mail, desabilitado com orientação para Meus Dados (`EnviarParaMeuEmail`).
 - **Como testar:** Fechamento (Analista) › Exportar › Enviar por e-mail (trocar modelo; `nurfi@detran.df.gov.br` envia; `x@gmail.com` bloqueia; `teste.falha@detran.df.gov.br` falha e reenvio); Gerar relatório para o NURFI e enviar a versão registrada; aba "Aprovado pelo gerente" de 2026-10 › Emitir relatório › Enviar; Configurações › E-mails; Parâmetros (Gerência); Comprovante de Rendimentos (Servidor); telas da Associação sem opção de e-mail.
 
+### 3.37 Fase 4 — HU02: notificações por e-mail de pendências comprobatórias
+
+Implementa a HU02 "Notificações por E-mail de Pendências Comprobatórias" (arquivo de 01/12/2026). O envio é **simulado**: nenhum e-mail sai do protótipo. Os e-mails dos destinatários são fictícios.
+
+- **Fonte única** `src/lib/notificacoes-pendencias.ts` (RF001, RN006). Reúne as pendências que o sistema já identifica, sem criar pendência nova nem alterar prazo ou consequência:
+
+  | Pendência | Fonte | Destinatário | Prazo |
+  |---|---|---|---|
+  | Comprovante mensal não enviado | `getCompetenciasPendentes` | Servidor (titular) | 2º dia útil do mês seguinte |
+  | Competência incompleta | `getBeneficiariosFaltantes` (integrante ativo) | Servidor | 2º dia útil do mês seguinte |
+  | Correção solicitada no comprovante | `getSolicitacoesComplementares` (aguardando envio) | Servidor | sem prazo |
+  | Documento complementar (comprovante e requerimentos) | `getSolicitacoesComplementares` | Servidor ou associação | sem prazo |
+  | Documento periódico (matrícula, IRPF, laudo) | `getPendenciasDocumentaisDoServidor` | Servidor ou associação | o da pendência; consequência mapeada |
+  | Complementação de ressarcimento de meses anteriores | `getSolicitacoesComplementares` | Servidor ou associação (pela origem) | sem prazo |
+  | Planilha mensal com correção / não enviada | complementares / competências fechadas sem planilha | Associação | sem prazo / 2º dia útil do mês seguinte |
+  | **Conferência pendente após a leitura da IA** | comprovantes `aguardando_conferencia` | Servidor | 2º dia útil do mês seguinte à competência |
+
+- **Conferência pendente** (definição da usuária em 02/12/2026; o arquivo da HU02 de 01/12 ainda não tem este item):
+  - destinatário: Servidor; origem: Módulo de Pagamento;
+  - prazo: o da competência do comprovante, o mesmo do indicador de prazo do relatório mensal (`segundoDiaUtilMesSeguinte`);
+  - entra na régua normal: abertura quando a leitura termina, lembrete antes do prazo, vencimento e pós-prazo;
+  - encerra quando o servidor confirma a conferência;
+  - se ele substituir o comprovante, esta pendência encerra; quando a nova leitura terminar, abre outra pendência, com outro identificador.
+- **Comprovação coletiva (RN004):** o integrante vinculado à associação (Pedro, ASSETRAN) não recebe cobrança de comprovante individual. A cobrança da competência vai à associação, pela planilha.
+- **Encerramento (RN003, 5.3, 5.4):** a pendência atendida, ou de beneficiário inativo, deixa de ser listada pela fonte e sai do e-mail seguinte. Um novo pedido (recusa ou reenvio solicitado) gera outro identificador, porque o dia do pedido entra no id, e a régua recomeça (4.4).
+- **Régua por tipo (RN005)**, mantida em Parâmetros, **só pela Gerência**. Toda alteração exige justificativa e fica no histórico da régua e no "Histórico de alterações" da tela.
+  - Valores iniciais demonstrativos: lembrete 3 dias antes do prazo; pós-prazo a cada 3 dias, até 3 lembretes; sem prazo, a cada 7 dias, até 4 lembretes.
+  - A abertura e o vencimento são sempre avisados.
+- **Consolidação diária (RN002):** um e-mail por destinatário por dia, com todas as pendências que têm aviso naquele dia. Reprocessar o mesmo dia não gera um segundo e-mail.
+  - Cada item traz: tipo, beneficiário, ação esperada, prazo, situação (a vencer, vence hoje ou vencida), consequência quando houver e link para o Portal do Servidor ou a Área da Associação (RF004).
+  - O remetente é fixo, o mesmo da HU01 (RN008).
+- **Texto do e-mail:** modelo do tipo **"Cobrança de pendências"** em Configurações › E-mails, editável por **Analista e Gerência**, com versão e histórico, como os modelos da Fase 3.
+  - O texto antes de `{lista_pendencias}` é o cabeçalho; o texto depois é o rodapé. O sistema insere a lista entre eles.
+  - Campos: `{destinatario}`, `{data}`, `{quantidade}`, `{lista_pendencias}`. Salvar sem o marcador é bloqueado.
+  - Um modelo padrão demonstrativo é semeado uma única vez nos navegadores que já tinham os modelos da Fase 3.
+- **Histórico (RN007, 4.5):** cada pendência registra os avisos (data/hora, tipo — abertura, lembrete, vencimento, pós-prazo ou lote —, situação da entrega, marca de simulação) com acesso ao e-mail enviado. A última notificação e a quantidade de avisos aparecem:
+  - na seção "Cobranças por e-mail";
+  - na tabela de documentos da Documentação e Pendências;
+  - nas filas de Comprovantes e de Ressarcimentos de meses anteriores.
+- **Destinatário sem e-mail (5.1):** marcado "Sem e-mail para notificação", com filtro próprio. Na demonstração, a ASSEFAZ não tem e-mail; a ASSETRAN tem um representante fictício.
+- **Falha de entrega (5.2):** um endereço com "falha" simula a recusa. O sistema tenta de novo no ciclo seguinte e, depois de 3 tentativas (valor demonstrativo), marca "Falha de notificação" e tira a pendência da régua automática. Há filtro próprio, e o lote ainda pode tentar.
+- **Tela** (Documentação e Pendências › "Cobranças por e-mail", Analista e Gerência, `CobrancasEmailPendencias`):
+  - lista com filtros por tipo, destinatário, "Sem e-mail para notificação" e "Falha de notificação";
+  - histórico de cada pendência e "Pré-visualizar e-mail" (`PreviewEmailCobranca`) do servidor ou da associação;
+  - **"Notificar selecionados" (4.6):** resumo com a quantidade de destinatários e de pendências, prévia por destinatário (só com as pendências selecionadas) e confirmação. Gera um e-mail consolidado por destinatário, registrado como "lote".
+- **"Simular processamento do dia"** — só Gerência, selo "Simulação":
+  - escolha da data, "Processar" e "Avançar um dia", com o resultado por destinatário e o tipo de aviso de cada pendência;
+  - grava e-mails e avisos marcados como simulação, com a data simulada;
+  - "Desfazer simulações" apaga tudo o que eles geraram;
+  - não altera a data de referência do Fechamento;
+  - usa as pendências abertas hoje com a data escolhida: não reconstrói o estado do passado.
+- **Interpretações a confirmar com a GERDAB** (não estão escritas na HU):
+  - abertura de "Comprovante mensal não enviado", "Competência incompleta" e "Planilha não enviada": 1º dia do mês seguinte à competência;
+  - prazo da planilha não enviada: o mesmo encerramento da competência;
+  - pendência já aberta que nunca foi avisada recebe a abertura no primeiro processamento; o pós-prazo cai nos dias múltiplos do intervalo, contados do prazo, até o limite;
+  - consequência informada só onde a fonte já a tem (documentos periódicos com prazo);
+  - a regra de domínios autorizados da HU01 não se aplica à cobrança, porque os destinatários são servidores e associações;
+  - não há processamento diário automático no protótipo (sem backend): o processamento é demonstrado pela simulação, e a cobrança real, pelo lote.
+- **Divergências com a HU02 (01/12/2026), a atualizar na HU:**
+  - 4.1 não lista a "Conferência pendente após a leitura da IA" (incluída por decisão da usuária);
+  - 9.4 e RF008 atribuem o texto padrão só à Gerência; no protótipo, Analista e Gerência editam o modelo "Cobrança de pendências" (decisão da usuária), e a régua continua só com a Gerência.
+- **Ajuste relacionado:** em `acompanhamento-documental.ts`, a complementação de ressarcimento de **associação** passou a indicar "Associação (X)" como próxima ação, com destino na origem associação (antes indicava "Servidor"). Isso alinha o código ao comentário do próprio arquivo e define o destinatário da cobrança.
+- **Como testar** (Gerência, Documentação e Pendências):
+  1. Simule 12/11/2026: o Carlos recebe **um** e-mail com 7 pendências, inclusive a conferência pendente; a ASSETRAN recebe um e-mail; a ASSEFAZ fica sem e-mail.
+  2. Avance os dias: lembrete da conferência em 29/11, vencimento em 02/12 e pós-prazo em 05, 08 e 11/12, depois para.
+  3. Confirme a conferência no Portal: ela some dos e-mails seguintes.
+  4. Selecione pendências e use "Notificar selecionados".
+  5. Altere a régua em Parâmetros e o modelo em Configurações › E-mails.
+  6. Use "Desfazer simulações".
+
 ---
 
 ## 4. Fora de escopo (decisão explícita, registrada desde já)
