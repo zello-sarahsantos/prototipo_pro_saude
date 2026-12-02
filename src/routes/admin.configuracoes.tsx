@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Clock, PenSquare, PlusCircle, ShieldAlert } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useRef, useState } from "react";
+import { ArrowLeftSquare, ChevronDown, PlusCircle, ShieldAlert, Trash2 } from "lucide-react";
 import { analistaReferencia, gerenteReferencia } from "@/lib/mock-data";
 import { ehPerfilGerdab, useAdminRole } from "@/lib/use-admin-role";
 import {
@@ -11,34 +11,41 @@ import {
   alterarModeloEmail,
   criarModeloEmail,
   excluirModeloEmail,
+  getConfiguracaoEmail,
   getModelosEmail,
   modeloJaUsado,
   type ConteudoModeloEmail,
   type ModeloEmail,
   type TipoRelatorioEmail,
 } from "@/lib/email-relatorios";
+import { CartaoSanfona } from "@/components/ui-gerdab/CartaoSanfona";
+import { AbasLargas } from "@/components/ui-gerdab/AbasLargas";
+import { CampoContornado, controleContornado } from "@/components/ui-gerdab/CampoContornado";
+import { HistoricoLinhaTempo } from "@/components/ui-gerdab/HistoricoLinhaTempo";
 
 export const Route = createFileRoute("/admin/configuracoes")({
   component: Configuracoes,
 });
 
 const TIPOS = Object.keys(TIPOS_RELATORIO_EMAIL) as TipoRelatorioEmail[];
-const VAZIO: ConteudoModeloEmail = { nome: "", tipos: [], destinatariosSugeridos: [], assunto: "", corpo: "", padraoPara: [], ativo: true };
+const ID_RASCUNHO = "__novo__";
+const RASCUNHO: ConteudoModeloEmail = { nome: "Nome do novo modelo", tipos: [], destinatariosSugeridos: [], assunto: "", corpo: "", padraoPara: [], ativo: true };
 
 /**
- * Fase 3 — HU01 (RF006): Configurações › E-mails — modelos de e-mail (Analista e Gerência), no layout
- * da tela de referência: "Criar novo", busca, lista em sanfona com "Editar" e, dentro de cada modelo,
- * as abas "Corpo de texto" e "Histórico". Toda criação/alteração fica no histórico (usuário, perfil,
- * data/hora e versão anterior). Modelo já usado em envio pode ser desativado, nunca excluído. Os
- * domínios autorizados ficam em Parâmetros (só Gerência).
+ * Configurações › E-mails (Fase 3 / ajustes da Fase 4) no layout da referência "Configurações › Emails":
+ * abas no topo (E-mails; Despachos reservada à Fase 5), "Criar novo" + "Buscar"/"Procurar", modelos em
+ * sanfona com chip "Editar" e, no modelo aberto, abas "Corpo de texto" e "Histórico" ("Histórico do
+ * email"). Analista e Gerência mantêm os modelos; toda alteração fica no histórico com a versão anterior.
  */
 function Configuracoes() {
   const role = useAdminRole(null);
   const [versao, setVersao] = useState(0);
   const [busca, setBusca] = useState("");
+  const [termo, setTermo] = useState("");
   const [abertoId, setAbertoId] = useState<string | null>(null);
-  const [criando, setCriando] = useState(false);
-  const modelos = useMemo(() => getModelosEmail(), [versao]);
+  const [rascunho, setRascunho] = useState<ConteudoModeloEmail | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const modelos = useMemo(() => (role ? getModelosEmail() : []), [versao, role]);
 
   if (role === null) return null;
   if (!ehPerfilGerdab(role)) {
@@ -53,44 +60,81 @@ function Configuracoes() {
   }
   const usuario = role === "gerencia" ? gerenteReferencia : analistaReferencia;
   const perfil = role === "gerencia" ? "Gerência" : "Analista";
-  const filtrados = modelos.filter((m) => !busca.trim() || m.nome.toLowerCase().includes(busca.trim().toLowerCase()));
+  const filtrados = modelos.filter((m) => !termo.trim() || m.nome.toLowerCase().includes(termo.trim().toLowerCase()));
   const recarregar = () => setVersao((v) => v + 1);
 
   return (
-    <div className="p-4 sm:p-8 max-w-5xl mx-auto space-y-5">
-      <header>
-        <h1 className="text-2xl font-bold">Configurações</h1>
-        <p className="text-sm text-muted-foreground">Modelos usados no envio de relatórios por e-mail e na cobrança de pendências (HU02) — Analista e Gerência.</p>
+    <div className="p-4 sm:p-8 max-w-6xl mx-auto space-y-5">
+      <header className="flex items-center gap-3">
+        <Link to="/admin/dashboard" aria-label="Voltar" className="text-primary">
+          <ArrowLeftSquare className="h-7 w-7" />
+        </Link>
+        <h1 className="text-2xl font-semibold text-muted-foreground">Configurações</h1>
       </header>
 
-      <nav className="bg-card rounded-xl border border-border flex" aria-label="Seções de configurações">
-        <span className="flex-1 sm:flex-none px-6 py-3 text-sm font-semibold text-primary border-b-2 border-primary">E-mails</span>
-      </nav>
+      <AbasLargas
+        rotulo="Seções de configurações"
+        abas={[
+          { id: "emails", rotulo: "E-mails" },
+          { id: "despachos", rotulo: "Despachos" },
+        ]}
+        ativa="emails"
+        desabilitadas={["despachos"]}
+        onTrocar={() => undefined}
+        className="rounded-xl border border-border shadow-card overflow-hidden"
+      />
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => { setCriando(true); setAbertoId(null); }} className="inline-flex items-center gap-2 rounded-lg border border-primary px-4 py-2.5 text-sm font-medium text-primary hover:bg-primary/5">
+        <button
+          type="button"
+          onClick={() => {
+            setRascunho({ ...RASCUNHO });
+            setAbertoId(ID_RASCUNHO);
+          }}
+          className="inline-flex items-center gap-2 rounded-lg border border-primary bg-card px-4 py-2.5 text-sm font-medium text-primary hover:bg-primary/5"
+        >
           <PlusCircle className="h-4 w-4" /> Criar novo
         </button>
-        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar modelo" aria-label="Buscar modelo" className="ml-auto w-full sm:w-80 rounded-lg border border-input bg-card px-3 py-2.5 text-sm" />
+        <form
+          className="ml-auto flex w-full sm:w-auto gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setTermo(busca);
+          }}
+        >
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" aria-label="Buscar" className="flex-1 sm:w-80 rounded-lg border border-input bg-card px-3 py-2.5 text-sm" />
+          <button type="submit" className="rounded-lg bg-primary text-primary-foreground px-6 py-2.5 text-sm font-medium">
+            Procurar
+          </button>
+        </form>
       </div>
 
-      {criando && (
-        <section className="bg-card rounded-xl border border-border">
-          <div className="px-5 py-4 font-medium">Novo modelo</div>
-          <FormModelo
-            inicial={VAZIO}
-            onCancelar={() => setCriando(false)}
-            onSalvar={(dados) => {
-              const m = criarModeloEmail(dados, usuario, perfil);
-              setCriando(false);
-              setAbertoId(m.id);
-              recarregar();
-            }}
-          />
-        </section>
-      )}
-
       <div className="space-y-3">
+        {rascunho && (
+          <CartaoSanfona
+            titulo={rascunho.nome}
+            aberto={abertoId === ID_RASCUNHO}
+            onAlternar={() => setAbertoId((a) => (a === ID_RASCUNHO ? null : ID_RASCUNHO))}
+            onRenomear={(nome) => setRascunho((r) => (r ? { ...r, nome } : r))}
+            renomeando
+          >
+            <ConteudoModelo
+              key="rascunho"
+              dados={rascunho}
+              usado={false}
+              onSalvar={(d) => {
+                const m = criarModeloEmail({ ...d, nome: rascunho.nome }, usuario, perfil);
+                setRascunho(null);
+                setAbertoId(m.id);
+                recarregar();
+              }}
+              onExcluir={() => {
+                setRascunho(null);
+                setAbertoId(null);
+              }}
+            />
+          </CartaoSanfona>
+        )}
         {filtrados.map((m) => (
           <ItemModelo
             key={`${m.id}-${m.versao}`}
@@ -102,186 +146,206 @@ function Configuracoes() {
             onMudou={recarregar}
           />
         ))}
-        {filtrados.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">Nenhum modelo encontrado.</p>}
+        {filtrados.length === 0 && !rascunho && <p className="text-sm text-muted-foreground text-center py-6">Nenhum modelo encontrado.</p>}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Campos variáveis disponíveis: {CAMPOS_VARIAVEIS_EMAIL.join(", ")}. Domínios autorizados para destinatários: em Parâmetros (Gerência).
-        <br />
-        Modelo "Cobrança de pendências": {CAMPOS_VARIAVEIS_COBRANCA.join(", ")}. O texto antes de {MARCADOR_LISTA_PENDENCIAS} é o cabeçalho e o texto depois é o rodapé; a
-        régua de lembretes fica em Parâmetros (Gerência).
-      </p>
     </div>
   );
 }
 
 function ItemModelo({ modelo, aberto, onAlternar, usuario, perfil, onMudou }: { modelo: ModeloEmail; aberto: boolean; onAlternar: () => void; usuario: string; perfil: string; onMudou: () => void }) {
   const [aba, setAba] = useState<"corpo" | "historico">("corpo");
-  const [erro, setErro] = useState("");
   const usado = modeloJaUsado(modelo.id);
+  const conteudo = (m: ModeloEmail): ConteudoModeloEmail => ({ nome: m.nome, tipos: m.tipos, destinatariosSugeridos: m.destinatariosSugeridos, assunto: m.assunto, corpo: m.corpo, padraoPara: m.padraoPara, ativo: m.ativo });
   return (
-    <section className="bg-card rounded-xl border border-border overflow-hidden">
-      <div className="flex items-center gap-3 px-5 py-4">
-        <span className={`font-medium ${modelo.ativo ? "" : "text-muted-foreground line-through"}`}>{modelo.nome}</span>
-        <button type="button" onClick={() => { setAba("corpo"); if (!aberto) onAlternar(); }} className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-          <PenSquare className="h-3.5 w-3.5" /> Editar
-        </button>
-        {!modelo.ativo && <span className="text-xs text-muted-foreground">Desativado</span>}
-        {modelo.exemplo && <span className="rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold">Dados demonstrativos</span>}
-        <span className="text-xs text-muted-foreground hidden sm:inline">v{modelo.versao}</span>
-        <button type="button" onClick={onAlternar} aria-expanded={aberto} aria-label={aberto ? "Recolher" : "Expandir"} className="ml-auto text-primary">
-          {aberto ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
-        </button>
-      </div>
-      {aberto && (
-        <div className="border-t border-border">
-          <div className="grid grid-cols-2 border-b border-border text-sm">
-            {(["corpo", "historico"] as const).map((a) => (
-              <button key={a} type="button" onClick={() => setAba(a)} className={`py-3 font-medium ${aba === a ? "text-primary border-b-2 border-primary" : "text-muted-foreground"}`}>
-                {a === "corpo" ? "Corpo de texto" : "Histórico"}
-              </button>
-            ))}
-          </div>
-          {aba === "corpo" ? (
-            <>
-              <FormModelo
-                inicial={modelo}
-                onSalvar={(dados) => {
-                  alterarModeloEmail(modelo.id, dados, usuario, perfil);
-                  onMudou();
-                }}
-              />
-              <div className="px-5 pb-4 text-xs text-muted-foreground flex flex-wrap items-center gap-3">
-                {usado ? (
-                  <span>Modelo já usado em envio: pode ser desativado, mas não excluído.</span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      try {
-                        excluirModeloEmail(modelo.id);
-                        onMudou();
-                      } catch (e) {
-                        setErro(e instanceof Error ? e.message : "Não foi possível excluir.");
-                      }
-                    }}
-                    className="text-destructive hover:underline"
-                  >
-                    Excluir modelo (nunca usado)
-                  </button>
-                )}
-                {erro && <span className="text-destructive">{erro}</span>}
-              </div>
-            </>
-          ) : (
-            <div className="p-5">
-              <div className="rounded-xl border border-primary/40 bg-primary/5 p-4">
-                <p className="flex items-center gap-2 font-semibold text-primary mb-3">
-                  <Clock className="h-4 w-4" /> Histórico do modelo
-                </p>
-                <ol className="space-y-3 border-l border-dashed border-border pl-4">
-                  {[...modelo.historico].reverse().map((h, i) => (
-                    <li key={i} className="text-sm">
-                      <p>
-                        <strong>{new Date(h.dataHora).toLocaleString("pt-BR")}</strong>{" "}
-                        <span className="text-xs text-muted-foreground">Realizado por <strong>{h.usuario}</strong> ({h.perfil})</span>
-                      </p>
-                      <p>{h.descricao}</p>
-                      {h.versaoAnterior && (
-                        <details className="text-xs text-muted-foreground mt-1">
-                          <summary className="cursor-pointer">Versão anterior (v{h.versaoAnterior.versao})</summary>
-                          <p className="mt-1">Assunto: {h.versaoAnterior.assunto}</p>
-                          <p className="whitespace-pre-line">Corpo: {h.versaoAnterior.corpo}</p>
-                          <p>Destinatários sugeridos: {h.versaoAnterior.destinatariosSugeridos.join(", ") || "—"}</p>
-                        </details>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            </div>
-          )}
+    <CartaoSanfona
+      titulo={modelo.nome}
+      aberto={aberto}
+      onAlternar={onAlternar}
+      onEditar={() => {
+        setAba("corpo");
+        if (!aberto) onAlternar();
+      }}
+      onRenomear={(nome) => {
+        alterarModeloEmail(modelo.id, { ...conteudo(modelo), nome }, usuario, perfil);
+        onMudou();
+      }}
+      extraTitulo={!modelo.ativo ? <span className="text-xs text-muted-foreground">Inativo</span> : undefined}
+    >
+      <AbasLargas
+        abas={[
+          { id: "corpo", rotulo: "Corpo de texto" },
+          { id: "historico", rotulo: "Histórico" },
+        ]}
+        ativa={aba}
+        onTrocar={setAba}
+      />
+      {aba === "corpo" ? (
+        <ConteudoModelo
+          dados={conteudo(modelo)}
+          usado={usado}
+          onSalvar={(d) => {
+            alterarModeloEmail(modelo.id, { ...d, nome: modelo.nome }, usuario, perfil);
+            onMudou();
+          }}
+          onExcluir={() => {
+            excluirModeloEmail(modelo.id);
+            onMudou();
+          }}
+        />
+      ) : (
+        <div className="p-5">
+          <HistoricoLinhaTempo
+            titulo="Histórico do email"
+            itens={modelo.historico.map((h) => ({
+              dataHora: h.dataHora,
+              usuario: h.usuario,
+              descricao: h.descricao.replace(/\.$/, ""),
+              detalhe: (
+                <>
+                  <p>
+                    {new Date(h.dataHora).toLocaleString("pt-BR")} · perfil {h.perfil}
+                  </p>
+                  {h.versaoAnterior && (
+                    <>
+                      <p>Versão anterior (v{h.versaoAnterior.versao}) — Assunto: {h.versaoAnterior.assunto}</p>
+                      <p className="whitespace-pre-line">{h.versaoAnterior.corpo}</p>
+                    </>
+                  )}
+                </>
+              ),
+              rotuloDetalhe: h.versaoAnterior ? "Ver versão anterior" : "Ver detalhes",
+            }))}
+          />
         </div>
       )}
-    </section>
+    </CartaoSanfona>
   );
 }
 
-function FormModelo({ inicial, onSalvar, onCancelar }: { inicial: ConteudoModeloEmail; onSalvar: (d: ConteudoModeloEmail) => void; onCancelar?: () => void }) {
-  const [d, setD] = useState<ConteudoModeloEmail>(inicial);
-  const [destinatariosTexto, setDestinatariosTexto] = useState(inicial.destinatariosSugeridos.join(", "));
+/** Seleção múltipla de tipos em lista suspensa (no lugar da grade de caixas). */
+function SeletorTipos({ valor, onChange }: { valor: TipoRelatorioEmail[]; onChange: (v: TipoRelatorioEmail[]) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const rotulo = valor.length === 0 ? "Selecione" : valor.length === 1 ? TIPOS_RELATORIO_EMAIL[valor[0]].rotulo : `${valor.length} tipos`;
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="inline-flex items-center gap-2 rounded-md border border-input bg-card px-3 py-1.5 text-xs">
+        <span className="text-muted-foreground">Tipos de relatório:</span> <span className="font-medium">{rotulo}</span> <ChevronDown className="h-3.5 w-3.5" />
+      </button>
+      {aberto && (
+        <div className="absolute z-20 mt-1 max-h-64 w-72 overflow-y-auto rounded-lg border border-border bg-card p-2 shadow-elevated" role="listbox" aria-multiselectable="true">
+          {TIPOS.map((t) => (
+            <label key={t} className="flex items-center gap-2 rounded px-2 py-1.5 text-xs hover:bg-muted">
+              <input type="checkbox" checked={valor.includes(t)} onChange={() => onChange(valor.includes(t) ? valor.filter((x) => x !== t) : [...valor, t])} />
+              {TIPOS_RELATORIO_EMAIL[t].rotulo}
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Chave({ rotulo, ligado, onChange }: { rotulo: string; ligado: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-xs">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={ligado}
+        aria-label={rotulo}
+        onClick={() => onChange(!ligado)}
+        className={`relative h-5 w-9 rounded-full transition ${ligado ? "bg-primary" : "bg-muted-foreground/30"}`}
+      >
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-card shadow transition-all ${ligado ? "left-[18px]" : "left-0.5"}`} />
+      </button>
+      {rotulo}
+    </span>
+  );
+}
+
+/** Aba "Corpo de texto": Remetente | Destinatários, Assunto, Corpo (com "Inserir campo") e a linha discreta de tipos/chaves. */
+function ConteudoModelo({ dados, usado, onSalvar, onExcluir }: { dados: ConteudoModeloEmail; usado: boolean; onSalvar: (d: ConteudoModeloEmail) => void; onExcluir: () => void }) {
+  const [d, setD] = useState<ConteudoModeloEmail>(dados);
+  const [destinatariosTexto, setDestinatariosTexto] = useState(dados.destinatariosSugeridos.join(", "));
   const [erro, setErro] = useState("");
-  const alternarTipo = (t: TipoRelatorioEmail) =>
-    setD((x) => ({ ...x, tipos: x.tipos.includes(t) ? x.tipos.filter((y) => y !== t) : [...x.tipos, t], padraoPara: x.padraoPara.filter((y) => y !== t || !x.tipos.includes(t)) }));
-  const alternarPadrao = (t: TipoRelatorioEmail) => setD((x) => ({ ...x, padraoPara: x.padraoPara.includes(t) ? x.padraoPara.filter((y) => y !== t) : [...x.padraoPara, t] }));
+  const [inserindo, setInserindo] = useState(false);
+  const corpoRef = useRef<HTMLTextAreaElement>(null);
+  const remetente = useMemo(() => getConfiguracaoEmail().remetente, []);
+  const padrao = d.tipos.length > 0 && d.tipos.every((t) => d.padraoPara.includes(t));
+  const campos: string[] = d.tipos.includes("cobranca_pendencias") ? [...CAMPOS_VARIAVEIS_COBRANCA] : [...CAMPOS_VARIAVEIS_EMAIL];
+
+  function inserirCampo(c: string) {
+    const el = corpoRef.current;
+    const ini = el?.selectionStart ?? d.corpo.length;
+    const fim = el?.selectionEnd ?? d.corpo.length;
+    setD({ ...d, corpo: d.corpo.slice(0, ini) + c + d.corpo.slice(fim) });
+    setInserindo(false);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(ini + c.length, ini + c.length);
+    });
+  }
 
   function salvar() {
-    if (!d.nome.trim() || !d.assunto.trim() || !d.corpo.trim()) return setErro("Preencha nome, assunto e corpo de texto.");
+    if (!d.assunto.trim() || !d.corpo.trim()) return setErro("Preencha assunto e corpo de texto.");
     if (d.tipos.length === 0) return setErro("Selecione pelo menos um tipo de relatório.");
-    if (d.tipos.includes("cobranca_pendencias") && !d.corpo.includes(MARCADOR_LISTA_PENDENCIAS))
-      return setErro(`O modelo de cobrança de pendências precisa do campo ${MARCADOR_LISTA_PENDENCIAS} no corpo (cabeçalho antes, rodapé depois).`);
+    if (d.tipos.includes("cobranca_pendencias") && !d.corpo.includes(MARCADOR_LISTA_PENDENCIAS)) return setErro(`Inclua o campo ${MARCADOR_LISTA_PENDENCIAS} no corpo.`);
     setErro("");
     onSalvar({ ...d, destinatariosSugeridos: destinatariosTexto.split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean) });
   }
 
-  const campo = "w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm";
   return (
-    <div className="p-5 space-y-4">
+    <div className="p-5 space-y-5">
       <div className="grid sm:grid-cols-2 gap-4">
-        <label className="text-xs text-muted-foreground space-y-1">
-          Nome do modelo
-          <input value={d.nome} onChange={(e) => setD({ ...d, nome: e.target.value })} className={campo} />
-        </label>
-        <label className="text-xs text-muted-foreground space-y-1">
-          Destinatários sugeridos (separe por vírgula)
-          <input value={destinatariosTexto} onChange={(e) => setDestinatariosTexto(e.target.value)} placeholder="Digite" className={campo} />
-        </label>
+        <CampoContornado rotulo="Remetente">
+          <p className={`${controleContornado} text-muted-foreground`}>{remetente}</p>
+        </CampoContornado>
+        <CampoContornado rotulo="Destinatários">
+          <input value={destinatariosTexto} onChange={(e) => setDestinatariosTexto(e.target.value)} placeholder="Digite" aria-label="Destinatários" className={controleContornado} />
+        </CampoContornado>
       </div>
-      <label className="block text-xs text-muted-foreground space-y-1">
-        Assunto
-        <input value={d.assunto} onChange={(e) => setD({ ...d, assunto: e.target.value })} placeholder="Digite" className={campo} />
-      </label>
-      <label className="block text-xs text-muted-foreground space-y-1">
-        Corpo de texto
-        <textarea value={d.corpo} onChange={(e) => setD({ ...d, corpo: e.target.value })} rows={8} placeholder="Digite" className={campo} />
-      </label>
-      {d.tipos.includes("cobranca_pendencias") && (
-        <p className="text-xs text-muted-foreground">
-          Cobrança de pendências: escreva o cabeçalho antes de {MARCADOR_LISTA_PENDENCIAS} e o rodapé depois. O sistema insere ali a lista de pendências do destinatário
-          (beneficiário, ação, prazo, situação, consequência e link). Campos: {CAMPOS_VARIAVEIS_COBRANCA.join(", ")}.
-        </p>
-      )}
-      <fieldset className="space-y-2">
-        <legend className="text-xs text-muted-foreground">Tipos de relatório (e modelo padrão do tipo)</legend>
-        <div className="grid sm:grid-cols-2 gap-1.5 text-sm">
-          {TIPOS.map((t) => (
-            <div key={t} className="flex items-center gap-2">
-              <label className="inline-flex items-center gap-2 flex-1">
-                <input type="checkbox" checked={d.tipos.includes(t)} onChange={() => alternarTipo(t)} />
-                {TIPOS_RELATORIO_EMAIL[t].rotulo}
-              </label>
-              {d.tipos.includes(t) && (
-                <label className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <input type="checkbox" checked={d.padraoPara.includes(t)} onChange={() => alternarPadrao(t)} /> padrão
-                </label>
-              )}
-            </div>
-          ))}
+      <CampoContornado rotulo="Assunto">
+        <input value={d.assunto} onChange={(e) => setD({ ...d, assunto: e.target.value })} placeholder="Digite" aria-label="Assunto" className={controleContornado} />
+      </CampoContornado>
+      <div className="relative">
+        <div className="absolute right-3 -top-3 z-10">
+          <button type="button" onClick={() => setInserindo((v) => !v)} aria-expanded={inserindo} className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-xs text-primary hover:bg-muted">
+            Inserir campo <ChevronDown className="h-3 w-3" />
+          </button>
+          {inserindo && (
+            <ul className="absolute right-0 mt-1 w-48 rounded-lg border border-border bg-card p-1 shadow-elevated text-xs">
+              {campos.map((c) => (
+                <li key={c}>
+                  <button type="button" onClick={() => inserirCampo(c)} className="w-full text-left rounded px-2 py-1.5 font-mono hover:bg-muted">
+                    {c}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      </fieldset>
-      <label className="inline-flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={d.ativo} onChange={(e) => setD({ ...d, ativo: e.target.checked })} /> Modelo ativo
-      </label>
-      {erro && <p className="text-sm text-destructive" role="alert">{erro}</p>}
-      <div className="flex justify-end gap-3">
-        {onCancelar && (
-          <button type="button" onClick={onCancelar} className="rounded-lg border border-border px-5 py-2.5 text-sm font-medium">
-            Cancelar
+        <CampoContornado rotulo="Corpo de texto">
+          <textarea ref={corpoRef} value={d.corpo} onChange={(e) => setD({ ...d, corpo: e.target.value })} rows={10} placeholder="Digite" aria-label="Corpo de texto" className={`${controleContornado} resize-y`} />
+        </CampoContornado>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <SeletorTipos valor={d.tipos} onChange={(tipos) => setD({ ...d, tipos, padraoPara: d.padraoPara.filter((t) => tipos.includes(t)) })} />
+        <Chave rotulo="Modelo padrão do tipo" ligado={padrao} onChange={(v) => setD({ ...d, padraoPara: v ? [...d.tipos] : [] })} />
+        <Chave rotulo="Ativo" ligado={d.ativo} onChange={(v) => setD({ ...d, ativo: v })} />
+        {!usado && (
+          <button type="button" onClick={onExcluir} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive">
+            <Trash2 className="h-3.5 w-3.5" /> Excluir
           </button>
         )}
-        <button type="button" onClick={salvar} className="rounded-lg bg-primary text-primary-foreground px-8 py-2.5 text-sm font-medium">
+        <button type="button" onClick={salvar} className="ml-auto rounded-lg bg-primary text-primary-foreground px-12 py-2.5 text-sm font-medium">
           Salvar
         </button>
       </div>
+      {erro && (
+        <p className="text-sm text-destructive text-right" role="alert">
+          {erro}
+        </p>
+      )}
     </div>
   );
 }

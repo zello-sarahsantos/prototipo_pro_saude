@@ -1,5 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { UltimaNotificacaoCobranca } from "@/components/UltimaNotificacaoCobranca";
+import { HistoricoAvisosPendencia } from "@/components/HistoricoAvisosPendencia";
+import { EnviarCobrancaEmail } from "@/components/EnviarCobrancaEmail";
+import { getPendenciasNotificaveis, type PendenciaNotificavel } from "@/lib/notificacoes-pendencias";
 import { garantirMassaDemonstracaoFase1 } from "@/lib/massa-demonstracao-fase1";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -17,6 +20,7 @@ import {
   FileSpreadsheet,
   ShieldCheck,
   PenLine,
+  Mail,
 } from "lucide-react";
 import { ComprovanteStatusBadge } from "@/components/ComprovanteStatusBadge";
 import { PlanilhaStatusBadge } from "@/components/PlanilhaStatusBadge";
@@ -207,6 +211,15 @@ function Comprovantes() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const planilhas = useMemo(() => listarPlanilhasAssociacao(), [refreshKey]);
+  // Fase 4 (HU02) — pendências das associações (planilha não enviada ou com correção solicitada).
+  const [pendenciasPlanilha, setPendenciasPlanilha] = useState<PendenciaNotificavel[]>([]);
+  const [versaoCobranca, setVersaoCobranca] = useState(0);
+  const [cobrandoPlanilha, setCobrandoPlanilha] = useState<PendenciaNotificavel | null>(null);
+  useEffect(() => {
+    if (tab === "planilhas") setPendenciasPlanilha(getPendenciasNotificaveis().filter((p) => p.tipo === "planilha_associacao" && p.destinatario.tipo === "associacao"));
+  }, [tab, refreshKey, versaoCobranca]);
+  const pendenciaDaPlanilha = (id: string) => pendenciasPlanilha.find((x) => x.id.startsWith(`plan-${id}@`));
+  const naoEnviadas = pendenciasPlanilha.filter((x) => x.id.startsWith("plan-nao-enviada-"));
 
   function refresh() {
     setRefreshKey((k) => k + 1);
@@ -588,11 +601,15 @@ function Comprovantes() {
                     <td className="px-4 py-2 text-center">{versao.registros.length}</td>
                     <td className="px-4 py-2">
                       <PlanilhaStatusBadge status={statusAtualPlanilha(p)} />
+                      {pendenciaDaPlanilha(p.id) && <HistoricoAvisosPendencia pendenciaId={pendenciaDaPlanilha(p.id)!.id} versao={versaoCobranca} />}
                     </td>
                     <td className="px-4 py-2 text-muted-foreground">
                       {statusAtualPlanilha(p) === "aprovada" ? resumoConferencia(p) : "—"}
                     </td>
-                    <td className="px-4 py-2 text-right">
+                    <td className="px-4 py-2 text-right whitespace-nowrap">
+                      {pendenciaDaPlanilha(p.id) && (
+                        <BotaoCobrarPlanilha pendencia={pendenciaDaPlanilha(p.id)!} onCobrar={setCobrandoPlanilha} />
+                      )}
                       {/* Abre a tela ampla de análise (não mais um modal estreito). */}
                       <Link
                         to="/admin/planilhas/$id"
@@ -605,7 +622,28 @@ function Comprovantes() {
                   </tr>
                 );
               })}
-              {planilhas.length === 0 && (
+              {naoEnviadas.map((x) => {
+                const [, comp] = x.id.match(/-(\d{4}-\d{2})$/) ?? [];
+                return (
+                  <tr key={x.id} className="border-t border-border">
+                    <td className="px-4 py-2 font-medium">{x.destinatario.nome.charAt(0) + x.destinatario.nome.slice(1).toLowerCase()}</td>
+                    <td className="px-4 py-2">{comp ? formatCompetencia(comp) : "—"}</td>
+                    <td className="px-4 py-2 text-muted-foreground">—</td>
+                    <td className="px-4 py-2 text-center text-muted-foreground">—</td>
+                    <td className="px-4 py-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium bg-muted text-muted-foreground">
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" /> Não enviada
+                      </span>
+                      <HistoricoAvisosPendencia pendenciaId={x.id} versao={versaoCobranca} />
+                    </td>
+                    <td className="px-4 py-2 text-muted-foreground">—</td>
+                    <td className="px-4 py-2 text-right">
+                      <BotaoCobrarPlanilha pendencia={x} onCobrar={setCobrandoPlanilha} />
+                    </td>
+                  </tr>
+                );
+              })}
+              {planilhas.length === 0 && naoEnviadas.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                     <span className="inline-flex items-center gap-1.5">
@@ -617,6 +655,17 @@ function Comprovantes() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {cobrandoPlanilha && (
+        <EnviarCobrancaEmail
+          pendencias={[cobrandoPlanilha]}
+          onEnviado={() => setVersaoCobranca((v) => v + 1)}
+          onFechar={() => {
+            setCobrandoPlanilha(null);
+            setVersaoCobranca((v) => v + 1);
+          }}
+        />
       )}
 
       {/* Modal principal — visualização + ações por beneficiário */}
@@ -1016,5 +1065,22 @@ function Comprovantes() {
         />
       )}
     </div>
+  );
+}
+
+
+/** Fase 4 (HU02) — ação discreta "Cobrar por e-mail" da pendência de uma associação (desabilitada sem e-mail). */
+function BotaoCobrarPlanilha({ pendencia, onCobrar }: { pendencia: PendenciaNotificavel; onCobrar: (p: PendenciaNotificavel) => void }) {
+  const semEmail = !pendencia.destinatario.email;
+  return (
+    <button
+      type="button"
+      onClick={() => onCobrar(pendencia)}
+      disabled={semEmail}
+      title={semEmail ? "Sem e-mail para notificação" : undefined}
+      className="mr-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline disabled:text-muted-foreground disabled:no-underline disabled:cursor-not-allowed"
+    >
+      <Mail className="h-3.5 w-3.5" /> {semEmail ? "Sem e-mail" : "Cobrar por e-mail"}
+    </button>
   );
 }

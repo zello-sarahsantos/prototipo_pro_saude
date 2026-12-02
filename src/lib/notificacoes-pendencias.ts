@@ -31,7 +31,7 @@ import { getSolicitacoesComplementares, type SolicitacaoComplementar } from "./a
 import { DESCRICAO_CONSEQUENCIA, getPendenciasDocumentaisDoServidor } from "./pendencias-documentais";
 import { ASSOCIACOES_MODELO, getPlanilhaAssociacao } from "./planilhas-associacao";
 import { segundoDiaUtilMesSeguinte } from "./prazo-competencia";
-import { getConfiguracaoEmail, MARCADOR_LISTA_PENDENCIAS, modeloPadraoDoTipo, preencherCampos } from "./email-relatorios";
+import { getConfiguracaoEmail, MARCADOR_LISTA_PENDENCIAS, modeloPadraoDoTipo, preencherCampos, type ModeloEmail } from "./email-relatorios";
 
 /* ── Tipos ──────────────────────────────────────────────────────────────────────────────────── */
 
@@ -88,14 +88,18 @@ export interface PendenciaNotificavel {
   origem: string;
 }
 
-export type TipoAviso = "abertura" | "lembrete" | "vencimento" | "pos_prazo" | "lote";
+export type TipoAviso = "abertura" | "lembrete" | "vencimento" | "pos_prazo" | "lote" | "manual";
 export const ROTULO_TIPO_AVISO: Record<TipoAviso, string> = {
   abertura: "Abertura",
   lembrete: "Lembrete",
   vencimento: "Vencimento",
   pos_prazo: "Pós-prazo",
   lote: "Lote",
+  manual: "Manual",
 };
+
+/** Avisos da régua (automáticos). Lote e manual são cobranças da GERDAB e não entram na régua. */
+const ehAutomatico = (a: Pick<AvisoPendencia, "tipo">) => a.tipo !== "lote" && a.tipo !== "manual";
 
 export interface AvisoPendencia {
   id: string;
@@ -129,7 +133,10 @@ export interface EmailCobranca {
   id: string;
   dia: string;
   dataHora: string;
-  origem: "automatico" | "lote";
+  origem: "automatico" | "lote" | "manual";
+  /** Endereços efetivamente usados (cobrança manual pode trocar ou incluir endereços). */
+  enderecos?: string[];
+  copia?: string[];
   simulacao: boolean;
   remetente: string;
   destinatario: DestinatarioCobranca;
@@ -475,7 +482,7 @@ export interface ResumoNotificacao {
 
 /** Falhas consecutivas mais recentes dos avisos AUTOMÁTICOS (o lote não entra na régua). */
 function falhasConsecutivas(avisos: AvisoPendencia[]): number {
-  const auto = avisos.filter((a) => a.tipo !== "lote");
+  const auto = avisos.filter(ehAutomatico);
   let n = 0;
   for (let i = auto.length - 1; i >= 0 && auto[i].situacao === "falhou"; i--) n++;
   return n;
@@ -509,7 +516,7 @@ export interface AvisoDoDia {
  */
 export function avisoDoDia(p: PendenciaNotificavel, dia: string, historico: AvisoPendencia[]): AvisoDoDia | null {
   if (p.abertura > dia) return null;
-  const auto = historico.filter((a) => a.pendenciaId === p.id && a.tipo !== "lote").sort((a, b) => a.dataHora.localeCompare(b.dataHora));
+  const auto = historico.filter((a) => a.pendenciaId === p.id && ehAutomatico(a)).sort((a, b) => a.dataHora.localeCompare(b.dataHora));
   if (auto.some((a) => a.dia === dia)) return null;
   const falhas = falhasConsecutivas(auto);
   if (falhas >= LIMITE_TENTATIVAS_ENTREGA) return null; // "Falha de notificação": sai da régua automática
@@ -552,6 +559,7 @@ export function montarEmail(
   destinatario: DestinatarioCobranca,
   pendencias: { p: PendenciaNotificavel; tipoAviso: TipoAviso }[],
   dia: string,
+  modeloEscolhido?: ModeloEmail,
 ): Pick<EmailCobranca, "assunto" | "corpo" | "itens" | "modeloId" | "modeloVersao" | "remetente"> {
   const itens: ItemEmailCobranca[] = pendencias.map(({ p, tipoAviso }) => ({
     pendenciaId: p.id,
@@ -565,7 +573,7 @@ export function montarEmail(
     consequencia: p.consequencia,
     link: p.link,
   }));
-  const modelo = modeloPadraoDoTipo("cobranca_pendencias");
+  const modelo = modeloEscolhido ?? modeloPadraoDoTipo("cobranca_pendencias");
   const origemUrl = typeof window !== "undefined" ? window.location.origin : "";
   const lista = itens.map((i, n) => textoItem(i, n + 1, origemUrl)).join("\n\n");
   const valores = { "{destinatario}": destinatario.nome, "{data}": formatarDia(dia), "{quantidade}": String(itens.length), "{lista_pendencias}": lista };
@@ -595,9 +603,12 @@ function registrarEnvio(
   destinatario: DestinatarioCobranca,
   itens: { p: PendenciaNotificavel; tipoAviso: TipoAviso; retentativa?: boolean }[],
   ctx: { dia: string; dataHora: string; origem: EmailCobranca["origem"]; simulacao: boolean; usuario: string; perfil: string },
+  override?: { assunto: string; corpo: string; enderecos: string[]; copia: string[]; modeloId?: string },
 ): EmailCobranca {
-  const conteudo = montarEmail(destinatario, itens, ctx.dia);
-  const falhou = (destinatario.email ?? "").toLowerCase().includes("falha");
+  const montado = montarEmail(destinatario, itens, ctx.dia);
+  const conteudo = override ? { ...montado, assunto: override.assunto, corpo: override.corpo, modeloId: override.modeloId ?? montado.modeloId } : montado;
+  const enderecos = override ? [...override.enderecos, ...override.copia] : [destinatario.email ?? ""];
+  const falhou = enderecos.some((e) => e.toLowerCase().includes("falha"));
   const email: EmailCobranca = {
     id: `cobranca-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     dia: ctx.dia,
@@ -608,6 +619,8 @@ function registrarEnvio(
     ...conteudo,
     situacao: falhou ? "falhou" : "enviado",
     motivoFalha: falhou ? "O serviço de e-mail recusou a entrega (simulação)." : undefined,
+    enderecos: override?.enderecos,
+    copia: override?.copia,
     usuario: ctx.usuario,
     perfil: ctx.perfil,
   };
@@ -703,4 +716,40 @@ export function desfazerSimulacoes(): number {
 
 export function haSimulacoes(): boolean {
   return getEmailsCobranca().some((e) => e.simulacao);
+}
+
+
+/* ── Cobrança manual (ficha do servidor, Planilhas) ─────────────────────────────────────────── */
+
+/** Pendências abertas hoje de um destinatário (`servidor:<nome>` ou `associacao:<nome>`). */
+export function pendenciasDoDestinatario(destinatarioId: string, dia: string = diaLocal(new Date())): PendenciaNotificavel[] {
+  return getPendenciasNotificaveis(dia).filter((p) => p.destinatario.id === destinatarioId);
+}
+
+/** Id da pendência de cobrança de um documento periódico (`pendencias-documentais.ts`). */
+export const idPendenciaDocumento = (pendenciaDocumentalId: string) => `doc-${pendenciaDocumentalId}`;
+
+/**
+ * Envio manual pela GERDAB a partir do painel de e-mail: grava o texto editado no painel e um aviso
+ * "Manual" no histórico de cada pendência. Não entra na régua automática.
+ */
+export function enviarCobrancaManual(
+  pendencias: PendenciaNotificavel[],
+  dados: { assunto: string; corpo: string; enderecos: string[]; copia: string[]; usuario: string; perfil: string; modeloId?: string },
+): EmailCobranca {
+  if (pendencias.length === 0) throw new Error("Nenhuma pendência para cobrar.");
+  const destinatario = pendencias[0].destinatario;
+  return registrarEnvio(
+    destinatario,
+    pendencias.map((p) => ({ p, tipoAviso: "manual" as TipoAviso })),
+    { dia: diaLocal(new Date()), dataHora: new Date().toISOString(), origem: "manual", simulacao: false, usuario: dados.usuario, perfil: dados.perfil },
+    { assunto: dados.assunto, corpo: dados.corpo, enderecos: dados.enderecos, copia: dados.copia, modeloId: dados.modeloId },
+  );
+}
+
+/** Situação de notificação de um destinatário, para o aviso discreto na ficha. */
+export function alertaDoDestinatario(pendencias: PendenciaNotificavel[], avisos: AvisoPendencia[] = getAvisos()): "sem_email" | "falha" | null {
+  if (pendencias.length === 0) return null;
+  if (!pendencias[0].destinatario.email) return "sem_email";
+  return pendencias.some((p) => resumoDaPendencia(p.id, avisos).falhaNotificacao) ? "falha" : null;
 }

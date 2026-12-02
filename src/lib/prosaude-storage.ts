@@ -56,6 +56,8 @@ export const PROSAUDE_STORAGE_KEYS = {
   notificacoesEmails: "prosaude_notificacoes_emails",
   reguaLembretes: "prosaude_regua_lembretes",
   modeloCobrancaSemeado: "prosaude_email_modelo_cobranca_semeado",
+  /** Parâmetros (Gerência): valores do Cálculo do reembolso e histórico de alterações por grupo. */
+  parametrosSistema: "prosaude_parametros_sistema",
   // Edição cadastral pela GERDAB (ficha do servidor): valores alterados (sobrepõem o cadastro-base) e trilha de alterações.
   servidorCadastroValores: "prosaude_servidor_cadastro_valores",
   servidorCadastroHistorico: "prosaude_servidor_cadastro_historico",

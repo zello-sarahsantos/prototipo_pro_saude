@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { Mail, X } from "lucide-react";
-import { ROTULO_TIPO_AVISO, formatarDia, type DestinatarioCobranca, type ItemEmailCobranca } from "@/lib/notificacoes-pendencias";
+import { formatarDia, type DestinatarioCobranca, type ItemEmailCobranca } from "@/lib/notificacoes-pendencias";
 
 /**
  * Fase 4 (HU02) — pré-visualização do e-mail consolidado de um destinatário: remetente fixo, assunto e
@@ -43,7 +43,7 @@ export function PreviewEmailCobranca({
               {simulacao && <span className="rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold">Simulação</span>}
             </h2>
             <p className="text-xs text-muted-foreground">
-              {formatarDia(dia)} · {itens.length} pendência(s) · envio simulado — nenhum e-mail sai do protótipo
+              {formatarDia(dia)} · {itens.length} pendência(s)
             </p>
           </div>
           <button type="button" onClick={onFechar} aria-label="Fechar" className="p-1 hover:bg-muted rounded-md">
@@ -56,7 +56,7 @@ export function PreviewEmailCobranca({
             <dd className="font-mono text-xs self-center">{remetente}</dd>
             <dt className="text-muted-foreground">Para</dt>
             <dd>
-              {destinatario.nome} {destinatario.email ? <span className="font-mono text-xs">&lt;{destinatario.email}&gt;</span> : <span className="text-destructive">— sem e-mail para notificação</span>}
+              {destinatario.nome} {destinatario.email ? <span className="font-mono text-xs">&lt;{destinatario.email}&gt;</span> : <span className="text-destructive">— sem e-mail</span>}
             </dd>
             <dt className="text-muted-foreground">Assunto</dt>
             <dd className="font-medium">{assunto}</dd>
@@ -77,9 +77,6 @@ export function PreviewEmailCobranca({
               ),
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Aviso por item: {itens.map((i) => ROTULO_TIPO_AVISO[i.tipoAviso]).join(" · ")}. Texto do modelo "Cobrança de pendências" (Configurações › E-mails).
-          </p>
         </div>
       </div>
     </div>

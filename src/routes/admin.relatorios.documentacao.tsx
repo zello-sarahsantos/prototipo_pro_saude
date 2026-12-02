@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, FileWarning, Clock } from "lucide-react";
+import { ExternalLink, FileWarning, Clock, Send } from "lucide-react";
 import { servidorAtual } from "@/lib/mock-data";
 import {
   garantirSolicitacoesAutomaticas,
@@ -11,8 +11,8 @@ import {
   type StatusDocumentoPendente,
 } from "@/lib/pendencias-documentais";
 import { ExportarRelatorio } from "@/components/ExportarRelatorio";
-import { CobrancasEmailPendencias } from "@/components/CobrancasEmailPendencias";
-import { resumoDaPendencia } from "@/lib/notificacoes-pendencias";
+import { CobrancaEmLoteDialog } from "@/components/CobrancaEmLoteDialog";
+import { getPendenciasNotificaveis, idPendenciaDocumento, type PendenciaNotificavel } from "@/lib/notificacoes-pendencias";
 import type { RelatorioExportSpec } from "@/lib/relatorio-export";
 
 export const Route = createFileRoute("/admin/relatorios/documentacao")({
@@ -53,10 +53,15 @@ function DocumentacaoEPendencias() {
   const [refreshKey, setRefreshKey] = useState(0);
   const search = Route.useSearch();
   const [filtro, setFiltro] = useState<FiltroStatus>(search.status ?? "todos");
+  // Fase 4 (HU02, 4.6) — cobrança em lote: seleção das linhas com pendência cobrável.
+  const [selecionadas, setSelecionadas] = useState<Set<string>>(new Set());
+  const [cobrando, setCobrando] = useState<PendenciaNotificavel[] | null>(null);
+  const [notificaveis, setNotificaveis] = useState<PendenciaNotificavel[]>([]);
 
   useEffect(() => {
     garantirSolicitacoesAutomaticas(servidorAtual.matricula);
     garantirExemploDocumentoEmAnalise(servidorAtual.matricula);
+    setNotificaveis(getPendenciasNotificaveis());
     setRefreshKey((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -84,11 +89,10 @@ function DocumentacaoEPendencias() {
           prazo: pendenciaAberta?.prazo ?? null,
           vencida: pendenciaAberta ? estaVencida(pendenciaAberta) : false,
           origem: doc.ultimaSolicitacao.cargo === "Automático" ? "Sistema" : "Analista/GERDAB",
-          // Fase 4 (HU02, 4.5) — mesma pendência da cobrança por e-mail (`doc-<id>`).
-          notificacao: pendenciaAberta ? resumoDaPendencia(`doc-${pendenciaAberta.id}`) : null,
+          cobranca: doc.status === "aguardando_envio" && pendenciaAberta ? notificaveis.find((n) => n.id === idPendenciaDocumento(pendenciaAberta.id)) : undefined,
         };
       }),
-    [documentos, pendenciasAbertas],
+    [documentos, pendenciasAbertas, notificaveis],
   );
 
   const filtradas = filtro === "todos" ? linhas : linhas.filter((l) => l.status === filtro);
@@ -115,8 +119,6 @@ function DocumentacaoEPendencias() {
       { header: "Última Solicitação", valor: (l) => new Date(l.ultimaSolicitacao.criadoEm).toLocaleString("pt-BR"), tipo: "texto" },
       { header: "Solicitado Por", valor: (l) => l.ultimaSolicitacao.autor, tipo: "texto" },
       { header: "Qtd. Solicitações", valor: (l) => l.totalSolicitacoes, tipo: "numero" },
-      { header: "Última notificação (e-mail)", valor: (l) => (l.notificacao?.ultima ? new Date(l.notificacao.ultima.dataHora).toLocaleString("pt-BR") : "—"), tipo: "texto" },
-      { header: "Avisos enviados", valor: (l) => l.notificacao?.enviados ?? 0, tipo: "numero" },
     ],
     linhas: filtradas,
     nomeArquivoBase: `pro-saude_documentacao_pendencias_${filtro}`,
@@ -153,13 +155,26 @@ function DocumentacaoEPendencias() {
             </button>
           ))}
         </div>
-        <ExportarRelatorio spec={specExport} email={{ tipo: "documentacao_pendencias" }} />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={selecionadas.size === 0}
+            onClick={() => setCobrando(linhas.flatMap((l) => (l.cobranca && selecionadas.has(l.cobranca.id) ? [l.cobranca] : [])))}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" /> Cobrar selecionados por e-mail{selecionadas.size > 0 && ` (${selecionadas.size})`}
+          </button>
+          <ExportarRelatorio spec={specExport} email={{ tipo: "documentacao_pendencias" }} />
+        </div>
       </div>
 
       <section className="bg-card rounded-xl border border-border shadow-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-xs text-muted-foreground">
             <tr>
+              <th className="px-3 py-2 w-8">
+                <span className="sr-only">Selecionar</span>
+              </th>
               <th className="text-left px-4 py-2">Beneficiário/Dependente</th>
               <th className="text-left px-4 py-2">Documento</th>
               <th className="text-left px-4 py-2">Status</th>
@@ -168,13 +183,29 @@ function DocumentacaoEPendencias() {
               <th className="text-left px-4 py-2">Última solicitação</th>
               <th className="text-left px-4 py-2">Solicitado por</th>
               <th className="text-center px-4 py-2">Qtd. solicitações</th>
-              <th className="text-left px-4 py-2">Última notificação</th>
               <th className="px-4 py-2">Ação</th>
             </tr>
           </thead>
           <tbody>
             {filtradas.map((l) => (
               <tr key={l.id} className="border-t border-border align-top">
+                <td className="px-3 py-2">
+                  {l.cobranca && (
+                    <input
+                      type="checkbox"
+                      checked={selecionadas.has(l.cobranca.id)}
+                      onChange={() =>
+                        setSelecionadas((s) => {
+                          const n = new Set(s);
+                          if (n.has(l.cobranca!.id)) n.delete(l.cobranca!.id);
+                          else n.add(l.cobranca!.id);
+                          return n;
+                        })
+                      }
+                      aria-label={`Selecionar ${l.documento} — ${l.beneficiarioNome}`}
+                    />
+                  )}
+                </td>
                 <td className="px-4 py-2 font-medium">{l.beneficiarioNome}</td>
                 <td className="px-4 py-2">{l.documento}</td>
                 <td className="px-4 py-2">
@@ -197,9 +228,6 @@ function DocumentacaoEPendencias() {
                 </td>
                 <td className="px-4 py-2 text-muted-foreground">{l.ultimaSolicitacao.autor}</td>
                 <td className="px-4 py-2 text-center">{l.totalSolicitacoes}</td>
-                <td className="px-4 py-2 text-xs text-muted-foreground">
-                  {l.notificacao?.ultima ? `${new Date(l.notificacao.ultima.dataHora).toLocaleDateString("pt-BR")} · ${l.notificacao.enviados} aviso(s)` : "—"}
-                </td>
                 <td className="px-4 py-2">
                   <Link
                     to="/admin/servidores/$id"
@@ -223,8 +251,13 @@ function DocumentacaoEPendencias() {
           </tbody>
         </table>
       </section>
-
-      <CobrancasEmailPendencias />
+      {cobrando && (
+        <CobrancaEmLoteDialog
+          pendencias={cobrando}
+          onFechar={() => setCobrando(null)}
+          onEnviado={() => setSelecionadas(new Set())}
+        />
+      )}
     </div>
   );
 }

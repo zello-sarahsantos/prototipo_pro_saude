@@ -1,5 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { CobrancaFicha, CobrancaFichaContext } from "@/components/CobrancaFicha";
+import { HistoricoAvisosPendencia } from "@/components/HistoricoAvisosPendencia";
+import { FichaServidorPagamento, MATRICULA_FICHA_PAGAMENTO } from "@/components/FichaServidorPagamento";
+import { getPendenciasNotificaveis, idPendenciaDocumento, type PendenciaNotificavel } from "@/lib/notificacoes-pendencias";
 import {
   servidorAtual,
   dependentes,
@@ -26,6 +30,7 @@ import {
   garantirSolicitacoesAutomaticas,
   garantirExemploDocumentoEmAnalise,
   getStatusDocumentosDoServidor,
+  getPendenciasDocumentaisDoServidor,
   aprovarDocumento,
   solicitarReenvioDocumento,
   type DocumentoPendenteView,
@@ -78,7 +83,14 @@ function TabCount({ n }: { n: number }) {
   );
 }
 
+/** Fase 4 (HU02): a matrícula do cenário de pagamento (Carlos Eduardo Ramos) abre a ficha própria desse cenário;
+ *  as demais seguem a ficha do cadastro (`servidorAtual`), sem mudança. */
 function DetalheServidor() {
+  const { id } = Route.useParams();
+  return id === MATRICULA_FICHA_PAGAMENTO ? <FichaServidorPagamento /> : <DetalheServidorCadastro />;
+}
+
+function DetalheServidorCadastro() {
   const { id } = Route.useParams();
   const [inativarTitularOpen, setInativarTitularOpen] = useState(false);
   const [tab, setTab] = useState<typeof tabs[number]>("Dados");
@@ -538,6 +550,9 @@ function DocumentoPendenteRow({
 }) {
   const estilo = ESTILO_STATUS_DOCUMENTO[pendencia.status];
   const Icone = estilo.icone;
+  // Fase 4 (HU02) — última notificação e histórico de avisos da pendência cobrável.
+  const cobranca = useContext(CobrancaFichaContext);
+  const idCobranca = pendencia.status === "aguardando_envio" ? cobranca.idDe(pendencia.beneficiarioId, pendencia.documento) : undefined;
   const automatica = pendencia.ultimaSolicitacao.cargo === "Automático";
   const dataHoraSolicitacao = new Date(pendencia.ultimaSolicitacao.criadoEm).toLocaleString("pt-BR", {
     dateStyle: "short",
@@ -580,6 +595,7 @@ function DocumentoPendenteRow({
             {pendencia.totalSolicitacoes} solicitações realizadas
           </p>
         )}
+        {idCobranca && <HistoricoAvisosPendencia pendenciaId={idCobranca} versao={cobranca.versao} />}
       </div>
       {pendencia.status === "aguardando_envio" && (
         <button
@@ -790,6 +806,30 @@ function TabDocumentacao({ onChange }: { onChange: () => void }) {
     [versao],
   );
 
+  // Fase 4 (HU02) — pendências cobráveis desta ficha (documentos periódicos do servidor/associação).
+  const [notificaveis, setNotificaveis] = useState<PendenciaNotificavel[]>([]);
+  const [versaoCobranca, setVersaoCobranca] = useState(0);
+  const pendenciasDocumentais = useMemo(
+    () => [...getPendenciasDocumentaisDoServidor(servidorAtual.matricula, "servidor"), ...getPendenciasDocumentaisDoServidor(servidorAtual.matricula, "associacao")],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [versao],
+  );
+  useEffect(() => {
+    const ids = new Set(pendenciasDocumentais.map((p) => idPendenciaDocumento(p.id)));
+    setNotificaveis(getPendenciasNotificaveis().filter((n) => ids.has(n.id)));
+  }, [pendenciasDocumentais, versaoCobranca]);
+  const contextoCobranca = useMemo(
+    () => ({
+      versao: versaoCobranca,
+      idDe: (beneficiarioId: string, documento: string) => {
+        const d = pendenciasDocumentais.find((p) => (p.dependenteId ?? "titular") === beneficiarioId && p.documento === documento);
+        const id = d && idPendenciaDocumento(d.id);
+        return id && notificaveis.some((n) => n.id === id) ? id : undefined;
+      },
+    }),
+    [pendenciasDocumentais, notificaveis, versaoCobranca],
+  );
+
   const role = getAdminRole();
   const analista = role === "gerencia" ? "Erandir" : "Rebeca";
   const cargoAnalista = role === "gerencia" ? "Gerência GERDAB" : "Analista GERDAB";
@@ -837,7 +877,9 @@ function TabDocumentacao({ onChange }: { onChange: () => void }) {
     statusDocumentos.filter((p) => p.beneficiarioId === beneficiarioId);
 
   return (
+    <CobrancaFichaContext.Provider value={contextoCobranca}>
     <div className="space-y-5">
+      <CobrancaFicha pendencias={notificaveis} onEnviado={() => setVersaoCobranca((v) => v + 1)} />
       <div>
         <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-2">Titular</h3>
         <BlocoDocumentosBeneficiario
@@ -877,6 +919,7 @@ function TabDocumentacao({ onChange }: { onChange: () => void }) {
         />
       )}
     </div>
+    </CobrancaFichaContext.Provider>
   );
 }
 

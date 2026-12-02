@@ -358,6 +358,9 @@ export const servidoresList: ServidorListItem[] = [
   { matricula: "78901", cpf: "234.567.890-99", processoSEI: "00050.007777/2024-10", nome: "Eduardo Nascimento", cargo: "Agente de Trânsito", operadora: "Amil", associacao: "—", dependentes: 0, valorPlano: 950, valorAuxilio: calcularReembolso(950), status: "suspenso", situacaoFinanceira: "inadimplente", telefone: "(61) 98123-9900", email: "eduardo.nascimento@detran.df.gov.br", ultimoReajuste: "01/01/2025", dataNascimento: "14/08/1998", situacaoBeneficiarioTitular: "Servidor efetivo ativo" },
   // Individual, também no teto familiar (Fase 8 — massa para validar a lista com mais de 1 servidor).
   { matricula: "89012", cpf: "345.789.012-66", processoSEI: "00050.008888/2024-10", nome: "Ana Beatriz Ferreira", cargo: "Analista de Trânsito", operadora: "SulAmérica", associacao: "—", dependentes: 4, valorPlano: 4300, valorAuxilio: calcularReembolso(4300), status: "ativo", situacaoFinanceira: "adimplente", telefone: "(61) 98555-2233", email: "ana.ferreira@detran.df.gov.br", ultimoReajuste: "01/01/2026", dataNascimento: "22/11/1975", situacaoBeneficiarioTitular: "Servidor efetivo ativo" },
+  // Fase 4 (HU02) — servidor do cenário do Módulo de Pagamento (Portal da demonstração), com a mesma matrícula,
+  // CPF e e-mail fictícios de `beneficiariosPagamento`; a ficha `/admin/servidores/50001` é a do cenário de pagamento.
+  { matricula: "50001", cpf: "111.222.333-44", processoSEI: "00050.009999/2024-10", nome: "Carlos Eduardo Ramos", cargo: "Agente de Trânsito", operadora: "Assefaz", associacao: "—", dependentes: 2, valorPlano: 1040, valorAuxilio: calcularReembolso(1040), status: "ativo", situacaoFinanceira: "adimplente", telefone: "(61) 98000-5001", email: "carlos.ramos@email-demo.gov.br", ultimoReajuste: "01/01/2026", dataNascimento: "10/02/1984", situacaoBeneficiarioTitular: "Servidor efetivo ativo" },
 ];
 
 export const formatCurrency = (v: number) => {

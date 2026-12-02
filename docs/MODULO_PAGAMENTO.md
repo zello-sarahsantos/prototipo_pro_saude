@@ -1481,6 +1481,7 @@ Origem: Fase 2 do pedido de atualização do protótipo (reunião de 24/11/2026)
   - a substituição do comprovante encerra a pendência e abre outra quando a nova leitura terminar.
 - Integrantes com comprovação coletiva pela associação não recebem cobrança de comprovante individual (RN004).
 - A fila de Comprovantes mostra a última notificação e a quantidade de avisos de cada comprovante cobrado.
+- O titular do cenário (Carlos Eduardo Ramos) tem ficha na GERDAB (`/admin/servidores/50001`, matrícula fictícia), com as pendências cobráveis e o botão "Enviar cobrança por e-mail". A cobrança manual registra "Manual" no histórico da pendência.
 - Detalhes, régua, simulação e divergências com a HU02: `docs/MODULO_RELATORIOS.md`, seção 3.37.
 
 ---

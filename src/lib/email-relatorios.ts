@@ -265,7 +265,7 @@ export function criarModeloEmail(dados: ConteudoModeloEmail, usuario: string, pe
     padraoPara: dados.padraoPara.filter((t) => dados.tipos.includes(t)),
     id: `modelo-${Date.now()}`,
     versao: 1,
-    historico: [{ dataHora: new Date().toISOString(), usuario, perfil, acao: "criado", descricao: "Modelo criado." }],
+    historico: [{ dataHora: new Date().toISOString(), usuario, perfil, acao: "criado", descricao: "Modelo criado" }],
   };
   salvarModelos(aplicarUnicoPadrao([...getModelosEmail(), novo], novo.id, novo.padraoPara));
   return novo;
@@ -275,14 +275,15 @@ export function alterarModeloEmail(id: string, dados: ConteudoModeloEmail, usuar
   const todos = getModelosEmail();
   const atual = todos.find((m) => m.id === id);
   if (!atual) throw new Error("Modelo não encontrado.");
+  // Descrições no padrão da referência ("Corpo de texto modificado", "Modelo desativado"...).
   const mudou: string[] = [];
-  if (atual.nome !== dados.nome) mudou.push("nome");
-  if (atual.assunto !== dados.assunto) mudou.push("assunto");
-  if (atual.corpo !== dados.corpo) mudou.push("corpo de texto");
-  if (atual.tipos.join() !== dados.tipos.join()) mudou.push("tipos de relatório");
-  if (atual.destinatariosSugeridos.join() !== dados.destinatariosSugeridos.join()) mudou.push("destinatários sugeridos");
-  if (atual.padraoPara.join() !== dados.padraoPara.join()) mudou.push("modelo padrão");
-  if (atual.ativo !== dados.ativo) mudou.push(dados.ativo ? "reativado" : "desativado");
+  if (atual.nome !== dados.nome) mudou.push("Nome modificado");
+  if (atual.assunto !== dados.assunto) mudou.push("Assunto modificado");
+  if (atual.corpo !== dados.corpo) mudou.push("Corpo de texto modificado");
+  if (atual.tipos.join() !== dados.tipos.join()) mudou.push("Tipos de relatório modificados");
+  if (atual.destinatariosSugeridos.join() !== dados.destinatariosSugeridos.join()) mudou.push("Destinatários modificados");
+  if (atual.padraoPara.join() !== dados.padraoPara.join()) mudou.push("Modelo padrão modificado");
+  if (atual.ativo !== dados.ativo) mudou.push(dados.ativo ? "Modelo reativado" : "Modelo desativado");
   if (mudou.length === 0) return;
   const acao: EventoModeloEmail["acao"] = atual.ativo !== dados.ativo && mudou.length === 1 ? (dados.ativo ? "reativado" : "desativado") : "alterado";
   const atualizado: ModeloEmail = {
@@ -295,7 +296,7 @@ export function alterarModeloEmail(id: string, dados: ConteudoModeloEmail, usuar
       usuario,
       perfil,
       acao,
-      descricao: `Alterado: ${mudou.join(", ")}.`,
+      descricao: mudou.join(" · "),
       versaoAnterior: conteudo(atual),
     }),
   };
