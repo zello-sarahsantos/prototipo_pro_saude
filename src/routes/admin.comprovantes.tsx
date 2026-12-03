@@ -903,17 +903,23 @@ function Comprovantes() {
                     )}
 
                     {/* Fase 1 — aprovação por exceção (Gerência): também em recusados e com correção solicitada. */}
-                    {excecaoDisponivel && isGerencia && !emSubForm && (
+                    {/* HU03 (4.1.2, RF005): para o Analista, a ação aparece desabilitada com "Disponível apenas para a Gerência". */}
+                    {excecaoDisponivel && !emSubForm && (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           onClick={() => setSubForm({ beneficiarioId, tipo: "excecao" })}
-                          className="text-sm border border-sky-700/40 text-sky-800 dark:text-sky-300 rounded-md px-3 py-2 hover:bg-sky-500/10 flex items-center gap-1.5"
+                          disabled={!isGerencia}
+                          title={!isGerencia ? APENAS_GERENCIA : undefined}
+                          className="text-sm border border-sky-700/40 text-sky-800 dark:text-sky-300 rounded-md px-3 py-2 hover:bg-sky-500/10 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         >
                           <ShieldCheck className="h-3.5 w-3.5" /> Aprovar por exceção
+                          {!isGerencia && <span className="text-[10px] text-muted-foreground">({APENAS_GERENCIA})</span>}
                         </button>
-                        <span className="text-[11px] text-muted-foreground">
-                          Gera o status "Aprovado pelo gerente" e sai no relatório separado.
-                        </span>
+                        {isGerencia && (
+                          <span className="text-[11px] text-muted-foreground">
+                            Gera o status "Aprovado pelo gerente" e sai no relatório separado.
+                          </span>
+                        )}
                       </div>
                     )}
 

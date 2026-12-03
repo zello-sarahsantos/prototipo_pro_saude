@@ -722,11 +722,20 @@ function CompetenciaView({ s, c, responsavel, onMudou, onFechar }: { s: Solicita
           </div>
         )}
         {/* Fase 1 — aprovação por exceção (Gerência): em análise, não autorizada ou não habilitada. */}
-        {isGerenciaView && !porExcecao && estado !== "aprovado" && estado !== "habilitado" && (
-          !pedindoExcecao ? (
+        {/* HU03 (4.1.2, RF005): para o Analista, a ação aparece desabilitada com "Disponível apenas para a Gerência". */}
+        {!porExcecao && estado !== "aprovado" && estado !== "habilitado" && (
+          !pedindoExcecao || !isGerenciaView ? (
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button onClick={() => setPedindoExcecao(true)} className={BTN_NEUTRO}>Aprovar por exceção</button>
-              <span className="text-sm text-muted-foreground">Exclusivo da Gerência — dispensa as pendências e gera "Aprovado pelo gerente".</span>
+              <button
+                onClick={() => setPedindoExcecao(true)}
+                disabled={!isGerenciaView}
+                title={!isGerenciaView ? "Disponível apenas para a Gerência" : undefined}
+                className={`${BTN_NEUTRO} disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
+                Aprovar por exceção
+                {!isGerenciaView && <span className="ml-1.5 text-xs text-muted-foreground">(Disponível apenas para a Gerência)</span>}
+              </button>
+              {isGerenciaView && <span className="text-sm text-muted-foreground">Exclusivo da Gerência — dispensa as pendências e gera "Aprovado pelo gerente".</span>}
             </div>
           ) : (
             <div className="space-y-2">
