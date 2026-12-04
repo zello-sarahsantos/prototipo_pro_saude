@@ -204,7 +204,7 @@ function PreviaAnexo({
         <div className="flex-1 overflow-auto bg-muted/30">
           {anexo.formato === "pdf" ? (
             url ? (
-              <iframe src={url} title={anexo.nome} className="h-[72vh] w-full border-0 bg-white" />
+              <iframe src={`${url}#toolbar=0&navpanes=0&view=FitH`} title={anexo.nome} className="h-[72vh] w-full border-0 bg-white" />
             ) : (
               <p className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" /> Gerando o arquivo…

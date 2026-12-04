@@ -45,7 +45,11 @@ function limparParaArquivo(texto: string): string {
     .trim();
 }
 
-const contem = (a: string, b: string) => a.toLocaleLowerCase("pt-BR").includes(b.toLocaleLowerCase("pt-BR"));
+/** O título já traz a parte? (todas as palavras dela, sem distinguir caixa — ex.: "SETEMBRO … 2026" cobre "Setembro 2026"). */
+const contem = (a: string, b: string) => {
+  const t = a.toLocaleLowerCase("pt-BR");
+  return t.includes(b.toLocaleLowerCase("pt-BR")) || b.toLocaleLowerCase("pt-BR").split(/\s+/).filter(Boolean).every((p) => t.includes(p));
+};
 
 /**
  * Nome do arquivo anexado: "{título} – {competência}.pdf" ou, na versão oficial,
