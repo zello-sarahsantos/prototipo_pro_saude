@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { History, RotateCcw, X } from "lucide-react";
 import { EnviarRelatorioEmail } from "@/components/EnviarRelatorioEmail";
+import { AnexosDoEnvio } from "@/components/AnexosEmail";
 import { CamadaModal } from "@/components/ui-gerdab/CamadaModal";
-import { TIPOS_RELATORIO_EMAIL, anexosExtrasDoEnvio, getEnviosEmail, specDoEnvio, type EnvioEmail, type TipoRelatorioEmail } from "@/lib/email-relatorios";
+import { TIPOS_RELATORIO_EMAIL, anexosDoRegistro, anexosExtrasDoEnvio, getEnviosEmail, specDoEnvio, type EnvioEmail, type TipoRelatorioEmail } from "@/lib/email-relatorios";
 
 const rotuloSituacao: Record<EnvioEmail["situacao"], string> = { enviado: "Enviado", falhou: "Falhou", reenviado: "Reenviado" };
 const corSituacao: Record<EnvioEmail["situacao"], string> = {
@@ -13,7 +14,7 @@ const corSituacao: Record<EnvioEmail["situacao"], string> = {
 
 /**
  * Fase 3 — HU01 §4.5: "Histórico de envios" do relatório (não editável): data/hora, usuário, perfil,
- * destinatários, formato, versão ou filtros e situação. "Reenviar" reabre o painel com o MESMO conteúdo
+ * destinatários, anexos enviados (só leitura, com "Baixar" e "Visualizar"), versão ou filtros e situação. "Reenviar" reabre o painel com o MESMO conteúdo
  * enviado (spec congelada no envio), para os mesmos ou novos destinatários.
  */
 export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRelatorioEmail; titulo?: string; onFechar: () => void }) {
@@ -51,11 +52,13 @@ export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRel
                     <span className="font-medium">{new Date(e.dataHora).toLocaleString("pt-BR")} — {e.usuario} ({e.perfil})</span>
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${corSituacao[e.situacao]}`}>{rotuloSituacao[e.situacao]}</span>
                   </div>
-                  {e.titulosAnexos && e.titulosAnexos.length > 1 && <p className="text-muted-foreground">Anexos: {e.titulosAnexos.join(" · ")}</p>}
                   <p className="text-muted-foreground">Para: {e.destinatarios.join(", ")}{e.copia.length ? ` · Cópia: ${e.copia.join(", ")}` : ""}</p>
                   <p className="text-muted-foreground">
-                    Formato: {e.formato === "ambos" ? "PDF e Excel" : e.formato === "pdf" ? "PDF" : "Excel"} · {e.versao ? `Versão: ${e.versao.rotulo}` : `Filtros: ${e.filtros.length ? e.filtros.join(" · ") : "Todos"}`} · {e.quantidadeRegistros} registro(s)
+                    {e.versao ? `Versão: ${e.versao.rotulo}` : `Filtros: ${e.filtros.length ? e.filtros.join(" · ") : "Todos"}`}
                   </p>
+                  <div className="pt-1">
+                    <AnexosDoEnvio envio={e} />
+                  </div>
                   {e.motivoFalha && <p className="text-destructive">{e.motivoFalha}</p>}
                   <div className="pt-1">
                     <button type="button" onClick={() => setReenviando(e)} disabled={!specDoEnvio(e)} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-50">
@@ -75,7 +78,7 @@ export function HistoricoEnviosEmail({ tipo, titulo, onFechar }: { tipo: TipoRel
           anexosExtras={anexosExtrasDoEnvio(reenviando) as never}
           versao={reenviando.versao}
           reenvioDe={reenviando.id}
-          inicial={{ destinatarios: reenviando.destinatarios, copia: reenviando.copia, assunto: reenviando.assunto, mensagem: reenviando.mensagem, formato: reenviando.formato, modeloId: reenviando.modeloId }}
+          inicial={{ destinatarios: reenviando.destinatarios, copia: reenviando.copia, assunto: reenviando.assunto, mensagem: reenviando.mensagem, anexos: anexosDoRegistro(reenviando), modeloId: reenviando.modeloId }}
           onFechar={() => {
             setReenviando(null);
             setVersao((v) => v + 1);

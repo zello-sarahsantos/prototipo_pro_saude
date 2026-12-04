@@ -3,7 +3,7 @@
  *  - envios de relatórios (HU01, `email-relatorios.ts`), inclusive o Comprovante de Rendimentos enviado pelo servidor;
  *  - cobranças de pendências (HU02, `notificacoes-pendencias.ts`): manual, lote, simulação e reenvio.
  */
-import { TIPOS_RELATORIO_EMAIL, getEnviosEmail, type EnvioEmail } from "./email-relatorios";
+import { TIPOS_RELATORIO_EMAIL, anexosDoRegistro, getEnviosEmail, type EnvioEmail } from "./email-relatorios";
 import { getEmailsCobranca, type EmailCobranca } from "./notificacoes-pendencias";
 
 export type OrigemEmailEnviado = "relatorio" | "cobranca";
@@ -27,9 +27,9 @@ export interface EmailEnviado {
   simulacao: boolean;
   situacao: SituacaoEmailEnviado;
   motivoFalha?: string;
+  /** Nomes dos arquivos anexados (vazio na cobrança de pendências). */
   anexos: string[];
   versao?: string;
-  formato?: string;
   registro: { origem: "relatorio"; envio: EnvioEmail } | { origem: "cobranca"; email: EmailCobranca };
 }
 
@@ -49,9 +49,8 @@ function deRelatorio(e: EnvioEmail): EmailEnviado {
     simulacao: false,
     situacao: e.situacao,
     motivoFalha: e.motivoFalha,
-    anexos: e.titulosAnexos ?? [e.titulo],
+    anexos: anexosDoRegistro(e).map((a) => a.nome),
     versao: e.versao?.rotulo,
-    formato: e.formato === "ambos" ? "PDF e Excel" : e.formato === "pdf" ? "PDF" : "Excel",
     registro: { origem: "relatorio", envio: e },
   };
 }

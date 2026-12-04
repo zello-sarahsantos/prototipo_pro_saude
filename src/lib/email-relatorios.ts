@@ -11,6 +11,7 @@
 import { anexarEvento } from "./auditoria";
 import { PROSAUDE_STORAGE_KEYS } from "./prosaude-storage";
 import type { RelatorioExportSpec } from "./relatorio-export";
+import { gerarBlobAnexo, nomeArquivoAnexo, registrosDaSpec, type AnexoEnviado, type FormatoAnexo } from "./anexos-email";
 
 /* ── Tipos de relatório ─────────────────────────────────────────────────────────────────────── */
 
@@ -434,7 +435,10 @@ export interface EnvioEmail {
   remetente: string;
   destinatarios: string[];
   copia: string[];
-  formato: FormatoEnvio;
+  /** Registros anteriores aos anexos explícitos: formato escolhido no antigo seletor. */
+  formato?: FormatoEnvio;
+  /** Arquivos efetivamente anexados (nome, formato, registros e tamanho). */
+  anexos?: AnexoEnviado[];
   assunto: string;
   mensagem: string;
   modeloId?: string;
@@ -471,12 +475,13 @@ export function quantidadeDeRegistros<T>(spec: RelatorioExportSpec<T>): number {
 export interface PedidoEnvio<T> {
   tipo: TipoRelatorioEmail;
   spec: RelatorioExportSpec<T>;
-  /** Anexos adicionais no MESMO e-mail (cada um gera seus arquivos no formato escolhido). */
+  /** Relatórios adicionais no MESMO e-mail (ex.: Fechamento — Inadimplentes). */
   anexosExtras?: RelatorioExportSpec<unknown>[];
   versao?: VersaoOficialEnvio;
   destinatarios: string[];
   copia: string[];
-  formato: FormatoEnvio;
+  /** Arquivos marcados no painel: qual relatório (0 = principal) e em qual formato. */
+  anexos: { specIndex: number; formato: FormatoAnexo }[];
   assunto: string;
   mensagem: string;
   modeloId?: string;
@@ -509,19 +514,18 @@ export async function enviarRelatorioPorEmail<T>(p: PedidoEnvio<T>): Promise<Res
     if (fora.length > 0) return { ok: false, bloqueio: "dominio", enderecos: fora };
   }
 
-  // Mesmo arquivo da exportação (tamanho real, para a regra do limite de anexo) — de cada anexo.
+  if (p.anexos.length === 0) return { ok: false, bloqueio: "validacao", mensagem: "Selecione ao menos um anexo." };
+
+  // Mesmo arquivo da exportação (tamanho real) — o limite considera a SOMA dos anexos marcados.
   const todasSpecs: RelatorioExportSpec<unknown>[] = [p.spec as RelatorioExportSpec<unknown>, ...(p.anexosExtras ?? [])];
-  let bytes = 0;
-  for (const s of todasSpecs) {
-    if (p.formato === "pdf" || p.formato === "ambos") {
-      const { buildRelatorioPdfBlob } = await import("./relatorio-export-pdf");
-      bytes += buildRelatorioPdfBlob(s).size;
-    }
-    if (p.formato === "xlsx" || p.formato === "ambos") {
-      const { buildRelatorioXlsxBlob } = await import("./relatorio-export-xlsx");
-      bytes += (await buildRelatorioXlsxBlob(s)).size;
-    }
+  const anexos: AnexoEnviado[] = [];
+  for (const a of p.anexos) {
+    const s = todasSpecs[a.specIndex];
+    if (!s) continue;
+    const tamanhoBytes = (await gerarBlobAnexo(s, a.formato)).size;
+    anexos.push({ specIndex: a.specIndex, formato: a.formato, nome: nomeArquivoAnexo(s, a.formato, p.versao), registros: registrosDaSpec(s), tamanhoBytes });
   }
+  const bytes = anexos.reduce((t, a) => t + (a.tamanhoBytes ?? 0), 0);
   const tamanhoMb = bytes / (1024 * 1024);
   if (tamanhoMb > config.limiteAnexoMb) return { ok: false, bloqueio: "tamanho", tamanhoMb, limiteMb: config.limiteAnexoMb };
 
@@ -536,13 +540,13 @@ export async function enviarRelatorioPorEmail<T>(p: PedidoEnvio<T>): Promise<Res
     remetente: config.remetente,
     destinatarios: p.destinatarios,
     copia: p.copia,
-    formato: p.formato,
+    anexos,
     assunto: p.assunto,
     mensagem: p.mensagem,
     modeloId: p.modeloId,
     versao: p.versao,
     filtros: p.spec.filtrosAplicados,
-    quantidadeRegistros: todasSpecs.reduce((t, s) => t + quantidadeDeRegistros(s), 0),
+    quantidadeRegistros: [...new Set(anexos.map((a) => a.specIndex))].reduce((t, i) => t + quantidadeDeRegistros(todasSpecs[i]), 0),
     situacao: falhou ? "falhou" : p.reenvioDe ? "reenviado" : "enviado",
     motivoFalha: falhou ? "O serviço de e-mail recusou a entrega (simulação)." : undefined,
     reenvioDe: p.reenvioDe,
@@ -591,4 +595,26 @@ function desserializarSpec(serializada: string): RelatorioExportSpec<(string | n
     ...bruto,
     colunas: bruto.colunas.map((c, i) => ({ ...c, tipo: c.tipo as never, valor: (l: (string | number)[]) => l[i] })),
   } as RelatorioExportSpec<(string | number)[]>;
+}
+
+/**
+ * Anexos de um envio registrado. Registros anteriores aos anexos explícitos (e a massa
+ * demonstrativa) derivam a lista do antigo `formato` e das specs congeladas.
+ */
+export function anexosDoRegistro(envio: EnvioEmail): AnexoEnviado[] {
+  if (envio.anexos?.length) return envio.anexos;
+  const specs = [specDoEnvio(envio), ...anexosExtrasDoEnvio(envio)];
+  const formatos: FormatoAnexo[] = envio.formato === "ambos" ? ["pdf", "xlsx"] : [envio.formato === "xlsx" ? "xlsx" : "pdf"];
+  const titulos = envio.titulosAnexos ?? [envio.titulo];
+  return titulos.flatMap((titulo, specIndex) =>
+    formatos.map((formato) => {
+      const spec = specs[specIndex];
+      return {
+        specIndex,
+        formato,
+        nome: spec ? nomeArquivoAnexo(spec, formato, envio.versao) : `${titulo}.${formato}`,
+        registros: spec ? registrosDaSpec(spec) : specIndex === 0 ? envio.quantidadeRegistros : 0,
+      };
+    }),
+  );
 }

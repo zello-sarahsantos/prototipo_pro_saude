@@ -56,7 +56,7 @@ function ChipsEmail({ valores, onChange, sugestoes, rotulo, depois }: { valores:
 /**
  * Painel "Email" da tela de referência — casca visual comum ao envio de relatórios (Fase 3) e à
  * cobrança manual de pendências (Fase 4): cabeçalho "Email" / "Edite e envie o email" / "Voltar",
- * "Modelo salvo" com troca e engrenagem, Remetente, Destinatário (com "Cc"), Assunto, corpo, extras
+ * "Modelo salvo" com troca e engrenagem, Remetente, Destinatário (com "Cc"), Anexos (quando houver), Assunto, corpo, extras
  * opcionais e rodapé "Cancelar" / "Enviar". Envio sempre simulado (selo "Simulação").
  */
 export function PainelEmail({
@@ -73,6 +73,7 @@ export function PainelEmail({
   onAssunto,
   mensagem,
   onMensagem,
+  anexos,
   extras,
   erro,
   sucesso,
@@ -95,6 +96,8 @@ export function PainelEmail({
   onAssunto: (v: string) => void;
   mensagem: string;
   onMensagem: (v: string) => void;
+  /** Seção "Anexos" (envio de relatórios). Sem ela, a seção não aparece (cobrança de pendências). */
+  anexos?: ReactNode;
   extras?: ReactNode;
   erro?: ReactNode;
   sucesso?: ReactNode;
@@ -190,6 +193,8 @@ export function PainelEmail({
                 <ChipsEmail valores={copia} onChange={onCopia} sugestoes={sugestoes} rotulo="Cc" />
               </CampoContornado>
             )}
+
+            {anexos}
 
             <CampoContornado rotulo="Assunto">
               <input value={assunto} onChange={(e) => onAssunto(e.target.value)} aria-label="Assunto" className={controleContornado} />

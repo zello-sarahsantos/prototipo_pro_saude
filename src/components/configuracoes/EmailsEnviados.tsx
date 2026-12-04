@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
-import { anexosExtrasDoEnvio, specDoEnvio } from "@/lib/email-relatorios";
+import { anexosDoRegistro, anexosExtrasDoEnvio, specDoEnvio } from "@/lib/email-relatorios";
+import { AnexosDoEnvio } from "@/components/AnexosEmail";
 import { ROTULO_SITUACAO_EMAIL, getEmailsEnviados, type EmailEnviado, type OrigemEmailEnviado, type SituacaoEmailEnviado } from "@/lib/historico-emails";
 import { CamadaModal } from "@/components/ui-gerdab/CamadaModal";
 import { EnviarRelatorioEmail } from "@/components/EnviarRelatorioEmail";
@@ -164,15 +165,6 @@ export function EmailsEnviados() {
                 )}
                 <dt className="text-muted-foreground">Assunto</dt>
                 <dd className="font-medium">{aberto.assunto}</dd>
-                {aberto.anexos.length > 0 && (
-                  <>
-                    <dt className="text-muted-foreground">Anexos</dt>
-                    <dd>
-                      {aberto.anexos.join(" · ")}
-                      {aberto.formato && <span className="text-muted-foreground"> ({aberto.formato})</span>}
-                    </dd>
-                  </>
-                )}
                 {aberto.versao && (
                   <>
                     <dt className="text-muted-foreground">Versão</dt>
@@ -185,6 +177,7 @@ export function EmailsEnviados() {
                   {aberto.motivoFalha && ` — ${aberto.motivoFalha}`}
                 </dd>
               </dl>
+              {aberto.registro.origem === "relatorio" && <AnexosDoEnvio envio={aberto.registro.envio} />}
               <div className="rounded-lg border border-border bg-muted/20 p-4 whitespace-pre-line leading-relaxed">{aberto.corpo || "—"}</div>
               {!aberto.simulacao && (
                 <div className="flex justify-end">
@@ -212,7 +205,7 @@ export function EmailsEnviados() {
                 copia: reenviando.registro.envio.copia,
                 assunto: reenviando.registro.envio.assunto,
                 mensagem: reenviando.registro.envio.mensagem,
-                formato: reenviando.registro.envio.formato,
+                anexos: anexosDoRegistro(reenviando.registro.envio),
                 modeloId: reenviando.registro.envio.modeloId,
               }}
               onFechar={() => {

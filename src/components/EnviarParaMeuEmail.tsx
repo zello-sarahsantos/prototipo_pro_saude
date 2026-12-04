@@ -3,12 +3,15 @@ import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Loader2, Mail } from "lucide-react";
 import type { RelatorioExportSpec } from "@/lib/relatorio-export";
 import { enviarRelatorioPorEmail, mascararEmail, modeloPadraoDoTipo, preencherCampos } from "@/lib/email-relatorios";
+import { anexosCandidatos } from "@/lib/anexos-email";
+import { AnexosEmail } from "@/components/AnexosEmail";
 
 /**
  * Fase 3 — HU01 §4.6 (Portal do Servidor): "Enviar para meu e-mail" do Comprovante de Rendimentos.
  * O destino é SEMPRE o e-mail cadastrado do próprio servidor (exibido mascarado, não editável) e o
  * arquivo é o mesmo do download, para o ano selecionado. Sem e-mail cadastrado, a opção fica
- * desabilitada com orientação para Meus Dados. Envio simulado.
+ * desabilitada com orientação para Meus Dados. A confirmação mostra o anexo (o PDF do ano), que o
+ * servidor também pode baixar e visualizar. Envio simulado.
  */
 export function EnviarParaMeuEmail<T>({ spec, email, nomeServidor }: { spec: RelatorioExportSpec<T>; email?: string; nomeServidor: string }) {
   const [confirmando, setConfirmando] = useState(false);
@@ -37,7 +40,7 @@ export function EnviarParaMeuEmail<T>({ spec, email, nomeServidor }: { spec: Rel
       spec,
       destinatarios: [email!],
       copia: [],
-      formato: "pdf",
+      anexos: [{ specIndex: 0, formato: "pdf" }],
       assunto: modelo ? preencherCampos(modelo.assunto, campos) : spec.titulo,
       mensagem: modelo ? preencherCampos(modelo.corpo, campos) : "",
       modeloId: modelo?.id,
@@ -55,10 +58,11 @@ export function EnviarParaMeuEmail<T>({ spec, email, nomeServidor }: { spec: Rel
           <Mail className="h-4 w-4" /> Enviar para meu e-mail
         </button>
       ) : (
-        <div className="rounded-lg border border-border p-3 space-y-2 max-w-xs">
+        <div className="rounded-lg border border-border p-3 space-y-3 w-full max-w-md">
           <p>
-            Enviar o comprovante de {spec.competencia} (PDF) para <strong>{mascararEmail(email)}</strong>?
+            Enviar o comprovante de {spec.competencia} para <strong>{mascararEmail(email)}</strong>?
           </p>
+          <AnexosEmail anexos={anexosCandidatos([spec as RelatorioExportSpec<unknown>]).filter((a) => a.formato === "pdf")} specs={[spec as RelatorioExportSpec<unknown>]} somenteLeitura rotulo="Anexo" />
           <div className="flex gap-2">
             <button type="button" onClick={enviar} disabled={estado === "enviando"} className="inline-flex items-center gap-1.5 bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium">
               {estado === "enviando" && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Enviar

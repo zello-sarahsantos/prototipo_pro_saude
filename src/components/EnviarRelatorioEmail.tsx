@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, ChevronRight, XCircle } from "lucide-react";
 import { PainelEmail } from "@/components/PainelEmail";
+import { AnexosEmail } from "@/components/AnexosEmail";
+import { anexosCandidatos, idAnexo, type FormatoAnexo } from "@/lib/anexos-email";
 import { analistaReferencia, gerenteReferencia } from "@/lib/mock-data";
 import { useAdminRole } from "@/lib/use-admin-role";
 import { formatarDataHoraGeracao, type RelatorioExportSpec } from "@/lib/relatorio-export";
@@ -13,7 +15,6 @@ import {
   modelosDoTipo,
   preencherCampos,
   quantidadeDeRegistros,
-  type FormatoEnvio,
   type ModeloEmail,
   type ResultadoEnvio,
   type TipoRelatorioEmail,
@@ -22,9 +23,9 @@ import {
 
 /**
  * Fase 3 — HU01: painel "Enviar por e-mail" (layout da tela de referência "Email — Edite e envie o
- * e-mail"). Remetente fixo, modelo padrão do tipo com troca, destinatários e cópia, formato,
- * assunto/mensagem editáveis e resumo do relatório (e da versão oficial, quando houver). O anexo é o
- * mesmo arquivo da exportação (`spec`). Envio SIMULADO.
+ * e-mail"). Remetente fixo, modelo padrão do tipo com troca, destinatários e cópia, anexos (PDF e
+ * Excel de cada relatório, marcados pelo formato principal), assunto/mensagem editáveis e detalhes
+ * (filtros e versão oficial). Os anexos são os mesmos arquivos da exportação (`spec`). Envio SIMULADO.
  */
 export function EnviarRelatorioEmail<T>({
   tipo,
@@ -41,8 +42,9 @@ export function EnviarRelatorioEmail<T>({
   anexosExtras?: RelatorioExportSpec<unknown>[];
   versao?: VersaoOficialEnvio;
   onFechar: () => void;
-  /** Reenvio a partir do histórico: destinatários/assunto/mensagem do envio original. */
-  inicial?: { destinatarios: string[]; copia: string[]; assunto: string; mensagem: string; formato: FormatoEnvio; modeloId?: string };
+  /** Reenvio a partir do histórico: destinatários/assunto/mensagem e os anexos do envio original
+   *  (o painel lista só esses anexos, já marcados — pode desmarcar, não acrescentar). */
+  inicial?: { destinatarios: string[]; copia: string[]; assunto: string; mensagem: string; anexos: { specIndex: number; formato: FormatoAnexo }[]; modeloId?: string };
   reenvioDe?: string;
 }) {
   const perfil = useAdminRole("gerencia");
@@ -76,12 +78,29 @@ export function EnviarRelatorioEmail<T>({
     mensagem: m ? preencherCampos(m.corpo, valoresCampos) : "",
   });
 
+  // Anexos: cada relatório em PDF e Excel; no reenvio, só os do envio original.
+  const candidatos = useMemo(() => {
+    const todos = anexosCandidatos(todosAnexos, versao);
+    if (!inicial) return todos;
+    const originais = new Set(inicial.anexos.map((a) => idAnexo(a.specIndex, a.formato)));
+    return todos.filter((a) => originais.has(a.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [marcados, setMarcados] = useState<Set<string>>(() => (inicial ? new Set(candidatos.map((a) => a.id)) : new Set(candidatos.filter((a) => a.formato === info.formatoPrincipal).map((a) => a.id))));
+  const alternar = (id: string) =>
+    setMarcados((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      return novo;
+    });
+  const nenhumMarcado = marcados.size === 0;
+
   const padrao = inicial?.modeloId ? modelos.find((m) => m.id === inicial.modeloId) ?? modeloPadraoDoTipo(tipo) : modeloPadraoDoTipo(tipo);
   const [modeloId, setModeloId] = useState<string | undefined>(padrao?.id);
-  const base = inicial ?? { ...aplicarModelo(padrao), copia: [] as string[], formato: info.formatoPrincipal as FormatoEnvio };
+  const base = inicial ?? { ...aplicarModelo(padrao), copia: [] as string[] };
   const [destinatarios, setDestinatarios] = useState<string[]>(base.destinatarios);
   const [copia, setCopia] = useState<string[]>(base.copia);
-  const [formato, setFormato] = useState<FormatoEnvio>(base.formato);
   const [assunto, setAssunto] = useState(base.assunto);
   const [mensagem, setMensagem] = useState(base.mensagem);
   const [enviando, setEnviando] = useState(false);
@@ -104,7 +123,7 @@ export function EnviarRelatorioEmail<T>({
     setEnviando(true);
     setResultado(null);
     try {
-      const r = await enviarRelatorioPorEmail({ tipo, spec, anexosExtras, versao, destinatarios, copia, formato, assunto, mensagem, modeloId, usuario, perfil: perfil === "gerencia" ? "Gerência" : "Analista", reenvioDe: reenvio });
+      const r = await enviarRelatorioPorEmail({ tipo, spec, anexosExtras, versao, destinatarios, copia, anexos: candidatos.filter((a) => marcados.has(a.id)).map((a) => ({ specIndex: a.specIndex, formato: a.formato })), assunto, mensagem, modeloId, usuario, perfil: perfil === "gerencia" ? "Gerência" : "Analista", reenvioDe: reenvio });
       setResultado(r);
     } finally {
       setEnviando(false);
@@ -133,48 +152,36 @@ export function EnviarRelatorioEmail<T>({
       </div>
     ) : null;
 
+  const secaoAnexos = (
+    <AnexosEmail
+      anexos={candidatos}
+      specs={todosAnexos}
+      marcados={marcados}
+      onAlternar={alternar}
+      aviso={
+        nenhumMarcado ? (
+          <p className="text-xs font-medium text-destructive" role="alert">
+            Selecione ao menos um anexo
+          </p>
+        ) : null
+      }
+    />
+  );
+
   const extras = (
-    <div className="space-y-2">
-      <label className="inline-flex items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Formato</span>
-        <select value={formato} onChange={(e) => setFormato(e.target.value as FormatoEnvio)} aria-label="Formato" className="rounded-md border border-input bg-card px-2 py-1 text-sm">
-          <option value="pdf">PDF</option>
-          <option value="xlsx">Excel</option>
-          <option value="ambos">PDF e Excel</option>
-        </select>
-      </label>
-      <details className="group text-sm">
-        <summary className="cursor-pointer list-none inline-flex items-center gap-1 text-primary font-medium">
-          <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" /> Detalhes do relatório
-        </summary>
-        <div className="mt-2 rounded-lg bg-muted/40 p-3 text-xs space-y-1" aria-label="Resumo do relatório">
-          {todosAnexos.length === 1 ? (
-            <p className="font-semibold text-sm">Anexo: {spec.titulo}</p>
-          ) : (
-            <div>
-              <p className="font-semibold text-sm">Anexos ({todosAnexos.length}):</p>
-              <ul className="list-disc pl-5">
-                {todosAnexos.map((a) => (
-                  <li key={a.titulo}>
-                    {a.titulo} — {quantidadeDeRegistros(a)} registro(s)
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {spec.competencia && <p>{spec.rotuloCompetencia ?? "Competência"}: {spec.competencia}</p>}
-          <p>Filtros: {spec.filtrosAplicados.length ? spec.filtrosAplicados.join(" · ") : "Todos"}</p>
-          <p>Registros: {quantidade}</p>
-          {versao ? (
-            <p>
-              Versão oficial: <strong>{versao.rotulo}</strong> — emitida em {new Date(versao.geradoEm).toLocaleString("pt-BR")} por {versao.responsavel}.
-            </p>
-          ) : (
-            <p>Gerado em {formatarDataHoraGeracao(geradoEm)}.</p>
-          )}
-        </div>
-      </details>
-    </div>
+    <details className="group text-sm">
+      <summary className="cursor-pointer list-none inline-flex items-center gap-1 text-primary font-medium">
+        <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" /> Detalhes do relatório
+      </summary>
+      <div className="mt-2 rounded-lg bg-muted/40 p-3 text-xs space-y-1" aria-label="Detalhes do relatório">
+        <p>Filtros: {spec.filtrosAplicados.length ? spec.filtrosAplicados.join(" · ") : "Todos"}</p>
+        {versao && (
+          <p>
+            Versão oficial: <strong>{versao.rotulo}</strong> — emitida em {new Date(versao.geradoEm).toLocaleString("pt-BR")} por {versao.responsavel}.
+          </p>
+        )}
+      </div>
+    </details>
   );
 
   return (
@@ -192,9 +199,11 @@ export function EnviarRelatorioEmail<T>({
       onAssunto={setAssunto}
       mensagem={mensagem}
       onMensagem={setMensagem}
+      anexos={secaoAnexos}
       extras={extras}
       erro={erro}
       enviando={enviando}
+      podeEnviar={!nenhumMarcado}
       rotuloEnviar={resultado && "falha" in resultado ? "Tentar novamente" : "Enviar"}
       onEnviar={enviar}
       onFechar={onFechar}

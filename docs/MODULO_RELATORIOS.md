@@ -2301,6 +2301,28 @@ Rodada de correções após a validação da Fase 4 (02/12/2026). A HU01 (histó
   - Com uma modal aberta sobre outra, a de baixo também fica desfocada.
 - **Fase 5 (despachos com SEI): cancelada.** O despacho depende do SEI e saiu do escopo desta demanda. A aba "Despachos" foi removida de Configurações.
 
+### 3.39 Painel "Email": seção "Anexos"
+
+Mudança pontual no painel "Email" (04/12/2026), usada em todos os envios de relatório. A HU01 foi atualizada pela usuária (4.2.3 "Anexos", 4.3.1, 4.5.1, 5.2.1, RF002, RF003 e critério de aceite 5) e está **alinhada**. Referência visual: seção "Anexos" da tela "Ofício às Financeiras", com as cores, fontes e raios do protótipo (ícone no tom claro da primária, sem o amarelo da referência).
+
+- **Componente** `components/AnexosEmail.tsx`, entre "Destinatário" e "Assunto" (`PainelEmail`, prop `anexos`):
+  - um cartão por arquivo: caixa de seleção (incluir ou retirar), ícone, nome do arquivo em negrito, resumo "N registros · PDF · 120 KB" e os botões "Baixar" e "Visualizar";
+  - **Baixar:** o mesmo arquivo do envio, gerado pela camada compartilhada (`buildRelatorioPdfBlob`/`buildRelatorioXlsxBlob`) a partir da mesma spec — filtros da tela ou versão oficial congelada;
+  - **Visualizar:** camada `CamadaModal` por cima do painel, com fundo desfocado. PDF: o documento. Excel: as 20 primeiras linhas de cada aba, com "Mostrando X de N linhas";
+  - **somente leitura** (`AnexosDoEnvio`): sem caixa de seleção, para o histórico.
+- **Regras** (`lib/anexos-email.ts`, `lib/email-relatorios.ts`):
+  - o seletor "Formato" saiu. Cada relatório aparece em PDF e em Excel; vem marcado só o formato principal do tipo (`TIPOS_RELATORIO_EMAIL.formatoPrincipal`);
+  - sem anexo marcado, "Enviar" fica desabilitado, com "Selecione ao menos um anexo";
+  - o limite de Parâmetros › E-mail institucional considera a **soma** dos anexos marcados (mesma mensagem de limite excedido);
+  - nome do arquivo legível: "{título} – {competência}.pdf"; na versão oficial, com o número e a referência (ex.: "Fechamento de Pagamento – Relatório nº 1 – Adimplentes – Julho 2026.xlsx").
+- **Anexos por envio:** relatórios comuns (menu Exportar, Dashboard, NUPLA): PDF e Excel com os filtros da tela. Oficiais (Alterações, Suspensões, Aprovado pelo gerente, ressarcimento de meses anteriores, histórico do Fechamento): arquivos da versão emitida. Fechamento ao final da emissão: Adimplentes e Inadimplentes, cada um em PDF e Excel, com os dois em Excel marcados. Comprovante de Rendimentos (Servidor): um anexo, o PDF do ano, com "Baixar" e "Visualizar" na confirmação. Cobrança de pendências (ficha, Planilhas, lote e reenvio): sem a seção.
+- **"Detalhes do relatório":** só filtros aplicados e versão oficial (número, data/hora e responsável). Registros e tamanho estão no resumo de cada anexo.
+- **Histórico e reenvio:**
+  - o registro do envio guarda `anexos` (nome, formato, registros e tamanho). Registros anteriores derivam a lista do antigo `formato` (`anexosDoRegistro`);
+  - o histórico de envios de cada relatório e o detalhe de Configurações › E-mails enviados mostram a seção "Anexos" só de leitura, com "Baixar" e "Visualizar" do conteúdo congelado;
+  - no reenvio, o painel lista só os anexos do envio original, já marcados: pode desmarcar, não acrescentar.
+- **Como testar:** Documentação e Pendências › Exportar › Enviar por e-mail (Excel marcado, PDF desmarcado; visualizar os dois; enviar só o Excel e conferir em Configurações › E-mails enviados); Fechamento › Gerar relatório para o NURFI › Enviar por e-mail (quatro anexos); desmarcar tudo; reduzir o limite em Parâmetros; Comprovante de Rendimentos (Servidor); cobrança na ficha do servidor, sem anexos.
+
 ---
 
 ## 4. Fora de escopo (decisão explícita, registrada desde já)
